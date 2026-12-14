@@ -6,12 +6,18 @@ import type { BranchId } from "./branches";
 export type Vault = { held?: HeldSale[]; deviceId?: string; deviceLabel?: string; profile: Profile; grant: Grant; sales: QueuedSale[]; customers?: Customer[]; pendingCustomers?: Customer[]; customerAliases?: Record<string, string>; clockOffset: number; lastActivity: number; lastSync: string | null };
 type Envelope = { id: string; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; cipher: ArrayBuffer; revision: number };
 export type VaultSession = { key: CryptoKey; row: Envelope; vault: Vault };
+// Equipo recordado: la llave AES de la bóveda se guarda como CryptoKey no extraíble.
+// El navegador puede usarla para abrir la bóveda, pero nadie puede leer ni copiar la llave.
+type Remembered = { id: string; key: CryptoKey; role: Profile["role"]; saved_at: string };
+export type RememberedUser = { username: string; role: Profile["role"] };
 
 class LocalStore extends Dexie {
   envelopes!: Table<Envelope, string>;
+  remembered!: Table<Remembered, string>;
   constructor(name: string) {
     super(name);
     this.version(1).stores({ envelopes: "id" });
+    this.version(2).stores({ envelopes: "id", remembered: "id" });
   }
 }
 
@@ -75,4 +81,31 @@ export async function hasVault(username: string) { return Boolean(await local().
 export function adjustedNow(vault: Vault) { return Date.now() + vault.clockOffset; }
 export function expired(vault: Vault) {
   return Date.now() < vault.lastActivity - 60_000 || adjustedNow(vault) >= Date.parse(vault.grant.expires_at);
+}
+
+export async function remember(session: VaultSession) {
+  await local().remembered.put({ id: session.row.id, key: session.key, role: session.vault.profile.role, saved_at: new Date().toISOString() });
+}
+export async function forget(username: string) { await local().remembered.delete(username); }
+export async function isRemembered(username: string) { return Boolean(await local().remembered.get(username)); }
+export async function rememberedUsers(): Promise<RememberedUser[]> {
+  const db = local();
+  const rows = await db.remembered.toArray();
+  const ready = await Promise.all(rows.map(async (row) => (await db.envelopes.get(row.id)) ? row : null));
+  return ready.filter((row): row is Remembered => row !== null)
+    .map((row) => ({ username: row.id, role: row.role })).sort((a, b) => a.username.localeCompare(b.username, "es"));
+}
+
+/** Abre la bóveda de un usuario recordado en este equipo, sin pedir la clave local. */
+export async function unlockRemembered(id: string): Promise<VaultSession> {
+  const db = local();
+  const [row, saved] = await Promise.all([db.envelopes.get(id), db.remembered.get(id)]);
+  if (!row || !saved) throw new Error("Este equipo ya no recuerda a " + id + ". Entra con tu contraseña y la clave del dispositivo.");
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: row.iv, additionalData: encode.encode(id) }, saved.key, row.cipher);
+    return { key: saved.key, row, vault: JSON.parse(decode.decode(plain)) };
+  } catch {
+    await db.remembered.delete(id);
+    throw new Error("No se pudo abrir el equipo recordado. Entra con tu contraseña y la clave del dispositivo.");
+  }
 }

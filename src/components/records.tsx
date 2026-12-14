@@ -133,7 +133,9 @@ export function Records({ op, fiscal = false, onReceipt }: { op: Operation; fisc
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const canEdit = op.profile?.role === "admin" && op.connection !== "offline";
+  const admin = op.profile?.role === "admin";
+  const canEdit = admin && op.connection !== "offline";
+  const items = (r: Receipt) => r.sale_items.map((i) => i.quantity + " × " + i.name).join(", ");
   const rows = op.receipts.filter((r) => {
     const day = localDay(r.occurred_at);
     return (!from || day >= from) && (!to || day <= to) &&
@@ -145,10 +147,13 @@ export function Records({ op, fiscal = false, onReceipt }: { op: Operation; fisc
   });
   async function exportSales(format: "csv" | "xlsx" | "pdf") {
     try {
-      await exportTable(fiscal ? "pendientes-fiscales" : "historial-ventas",
+      if (!admin) await exportTable("productos-vendidos",
+        ["ID", "Fecha", "Cajero", "Cliente", "Productos", "Unidades", "Sincronización"],
+        rows.map((r) => [r.id, displayDate(r.occurred_at), r.cashier_name, r.customer_name, items(r),
+          r.sale_items.reduce((n, i) => n + Number(i.quantity), 0), syncLabel(r)]), format);
+      else await exportTable(fiscal ? "pendientes-fiscales" : "historial-ventas",
         ["ID", "Fecha", "Cajero", "Cliente", "Productos", "Cobros", "USD", "Sincronización", "Traslado fiscal", "Referencia"],
-        rows.map((r) => [r.id, displayDate(r.occurred_at), r.cashier_name, r.customer_name,
-          r.sale_items.map((i) => i.quantity + " × " + i.name).join(", "),
+        rows.map((r) => [r.id, displayDate(r.occurred_at), r.cashier_name, r.customer_name, items(r),
           r.sale_payments.map((p) => [p.method, p.amount, p.currency, "cambio " + p.change_amount, "tasa " + p.rate].join(" ")).join(" · "),
           Number(r.total), syncLabel(r), fiscalLabels[r.fiscal_status], r.fiscal_transfers?.invoice ?? null]), format);
     } catch (error) { setError(accessError(error)); }
@@ -156,7 +161,7 @@ export function Records({ op, fiscal = false, onReceipt }: { op: Operation; fisc
 
   return <>
     <div className="top-actions"><Heading label={fiscal ? "CONTROL FISCAL" : "OPERACIÓN"} title={fiscal ? "Pendientes fiscales" : "Historial de ventas"}>
-      {fiscal ? "Revisa las operaciones y registra la referencia emitida por el sistema fiscal de la farmacia." : "Consulta comprobantes y exporta las operaciones registradas."}
+      {fiscal ? "Revisa las operaciones y registra la referencia emitida por el sistema fiscal de la farmacia." : admin ? "Consulta comprobantes y exporta las operaciones registradas." : "Consulta los productos que has vendido. Los importes y reportes solo los ve administración."}
     </Heading><div className="actions">{(["csv", "xlsx", "pdf"] as const).map((format) =>
       <Button key={format} disabled={!rows.length} variant="outline" onClick={() => void exportSales(format)}><ArrowDownToLine size={16} /> {format.toUpperCase()}</Button>)}</div></div>
     {op.connection === "offline" && <Notice>Se muestran las operaciones guardadas en el dispositivo y las consultadas en esta sesión.</Notice>}
@@ -192,16 +197,16 @@ export function Records({ op, fiscal = false, onReceipt }: { op: Operation; fisc
         <Field label="Buscar"><input placeholder="Producto, cliente, cajero o ID" value={query} onChange={(e) => setQuery(e.target.value)} /></Field>
         <Field label="Desde"><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field label="Hasta"><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-        <Field label="Moneda"><select value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="">Todas</option>{currencies.map((c) => <option key={c}>{c}</option>)}</select></Field>
-        <Field label="Método"><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="">Todos</option>{op.catalog?.methods.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}</select></Field>
+        {admin && <Field label="Moneda"><select value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="">Todas</option>{currencies.map((c) => <option key={c}>{c}</option>)}</select></Field>}
+        {admin && <Field label="Método"><select value={method} onChange={(e) => setMethod(e.target.value)}><option value="">Todos</option>{op.catalog?.methods.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}</select></Field>}
         <Field label="Sincronización"><select value={sync} onChange={(e) => setSync(e.target.value)}><option value="">Todas</option><option value="pending">Pendiente</option><option value="error">Error</option><option value="synced">Sincronizada</option></select></Field>
         <Field label="Estado fiscal"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todos</option><option value="open">Pendientes y en revisión</option>
           {Object.entries(fiscalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       </div>
       {rows.length ? <div className="table-scroll"><table>
-        <thead><tr><th>Operación</th><th>Cajero</th><th>Total</th><th>Sincronización</th><th>Fiscal</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>Operación</th><th>Cajero</th><th>{admin ? "Total" : "Productos"}</th><th>Sincronización</th><th>Fiscal</th><th>Acciones</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}>
-          <td><strong>{r.id.slice(0, 8)}</strong><small>{displayDate(r.occurred_at)}</small></td><td>{r.cashier_name}<small>{r.customer_name}</small></td><td>{money(r.total)}</td>
+          <td><strong>{r.id.slice(0, 8)}</strong><small>{displayDate(r.occurred_at)}</small></td><td>{r.cashier_name}<small>{r.customer_name}</small></td><td>{admin ? money(r.total) : <span className="sold-items">{items(r)}</span>}</td>
           <td><span className={r.local ? "pill warning" : "pill green"}>{syncLabel(r)}</span>{r.reconciliation && <small>Requiere conciliar inventario</small>}{r.error && <small>{r.error}</small>}{r.device_label && <small>{r.device_label}</small>}{r.cancellation_reason && <small>Motivo: {r.cancellation_reason}</small>}</td>
           <td>{fiscalLabels[r.fiscal_status]}<small>{r.fiscal_transfers?.invoice}</small></td>
           <td><div className="actions"><Button variant="ghost" onClick={() => onReceipt(r)}><FileText size={16} /> Ver</Button>

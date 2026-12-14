@@ -66,6 +66,8 @@ test("La Grita usa su esquema y sus cuentas, y las facturas en espera se retoman
   await page.getByRole("button", { name: "Preparar este dispositivo", exact: true }).click();
   await page.getByLabel("Clave del dispositivo", { exact: true }).fill("clave local de la grita");
   await page.getByLabel("Confirmar clave").fill("clave local de la grita");
+  // Este recorrido cubre el acceso clásico con clave local: no se recuerda el equipo.
+  await page.getByLabel(/Recordar este equipo/).uncheck();
   await page.getByRole("button", { name: "Autorizar dispositivo" }).click();
   await expect(page.getByText("Dispositivo preparado", { exact: true })).toBeVisible();
 
@@ -93,6 +95,7 @@ test("La Grita usa su esquema y sus cuentas, y las facturas en espera se retoman
   await reopened.goto("/");
   await expect(reopened.getByRole("radio", { name: "Farmacia Jauregui" })).toHaveAttribute("aria-checked", "true");
   await expect(reopened.locator("html")).toHaveAttribute("data-branch", "lagrita");
+  await expect(reopened.getByRole("button", { name: /Entrar como/ })).toHaveCount(0);
   await reopened.getByRole("button", { name: "Acceder sin conexión" }).click();
   await reopened.getByLabel("Nombre de usuario").fill("cajera1");
   await reopened.getByLabel("Clave del dispositivo").fill("clave local de la grita");

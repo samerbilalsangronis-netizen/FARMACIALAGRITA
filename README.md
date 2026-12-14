@@ -1,8 +1,8 @@
-# Control operativo de farmacias: FarmaWorld y Farmacia Jauregui
+# Farmacia La Grita: control operativo de FarmaWorld y Farmacia Jauregui
 
 Sistema web de contingencia para registrar ventas, cobros, clientes y cierres de caja, incluso durante apagones o sin internet. La facturación fiscal se sigue haciendo en el sistema fiscal de cada farmacia: los comprobantes que emite esta app son documentos internos de control.
 
-La misma app atiende a dos farmacias de la misma propietaria:
+La app se instala como **Farmacia La Grita** y atiende a dos farmacias de la misma propietaria:
 
 | Farmacia | Esquema en Supabase | Usuarios de acceso | Colores |
 | --- | --- | --- | --- |
@@ -13,6 +13,21 @@ En la pantalla de acceso, un selector elige la farmacia antes de ingresar. Las d
 
 Cada farmacia se muestra con su logo y su paleta en toda la app (acceso, menú, barra superior, punto de venta, comprobantes y PDF), así se distingue a simple vista en cuál se está vendiendo. Los colores están definidos como variables en `src/app/styles.css` (`:root` para FarmaWorld y `:root[data-branch="lagrita"]` para Jauregui); los colores de estado (en línea, éxito, avisos) son comunes a las dos.
 
+## SQL pendiente por aplicar en Supabase
+
+Ninguna de estas migraciones se ha ejecutado todavía. Aplícalas en **SQL Editor**, en este orden, cuando se publique esta versión:
+
+| Paso | Archivo | Farmacia | Qué hace |
+| --- | --- | --- | --- |
+| 1 | [supabase/migrations/202612140015_cajeras_sin_montos.sql](supabase/migrations/202612140015_cajeras_sin_montos.sql) | FarmaWorld | Las cajeras dejan de recibir importes en turnos, cierres y panel. Solo ejecuta esta: las 001–014 ya están en producción. |
+| 2 | [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql) | Jauregui | Crea todo el esquema `lagrita` (equivale a 001–015, ya incluye la 015). Una sola vez. |
+| 3 | **Project Settings → Data API → Exposed schemas**: agrega `lagrita` | Jauregui | Publica el esquema para la app. |
+| 4 | Usuarios en Auth + perfil del administrador (ver [Habilitar Farmacia Jauregui](#habilitar-farmacia-jauregui-esquema-lagrita), pasos 4 a 6) | Jauregui | Cuentas propias de Jauregui. |
+| 5 | [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) | Jauregui | Vincula `cajera1` a `cajera3` con las cajas 1 a 3. |
+| 6 | SQL del inventario de Jauregui (se preparará con el archivo de productos) | Jauregui | Carga su catálogo. No uses el de FarmaWorld. |
+
+Cada archivo corre en una sola transacción: si algo falla, no deja cambios a medias. La app funciona antes de aplicar la 015 (la pantalla ya oculta los montos a las cajeras), pero hasta aplicarla el servidor todavía los envía.
+
 ## Funciones
 
 - **Punto de venta** con cobros en USD, Bs. (VES) y pesos (COP), pagos mixtos y cálculo del cambio en la moneda de cada pago.
@@ -21,6 +36,8 @@ Cada farmacia se muestra con su logo y su paleta en toda la app (acceso, menú, 
 - **Catálogo con precio por costo**: el precio de venta se calcula desde el costo y un porcentaje de ganancia general. Las existencias no se controlan.
 - **Turnos y cierres diarios** de las cajas 1, 2 y 3 y de Administración, con PDF por turno y consolidado.
 - **Historial de ventas** con anulaciones autorizadas por administración, **pendientes fiscales**, **reportes** y **clientes**.
+- **Montos solo para administración**: las cajeras ven cuántas ventas hicieron y qué productos y unidades vendieron, pero no totales, cobros por moneda, descuentos, reportes ni PDF de cierre. Sí ven los precios en el punto de venta y el comprobante de cada venta para atender al cliente.
+- **Recordar este equipo**: en la caja de la farmacia, la app abre con un toque sin volver a pedir la clave local ni la contraseña, aunque se cierre o se vaya la luz.
 
 Tecnología: Next.js 16 y React 19 con TypeScript; Supabase (PostgreSQL, Auth y RLS) con la lógica de negocio en funciones SQL; IndexedDB cifrado con AES-GCM; despliegue en Netlify.
 
@@ -50,7 +67,7 @@ Una factura en espera no es una venta: no se envía al servidor, no aparece en e
 FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos en los esquemas `lagrita` y `lagrita_private`.
 
 1. Publica primero esta versión de la app. Mientras Jauregui no esté habilitada, la app muestra «Farmacia Jauregui aún no está habilitada en el servidor» al intentar ingresar.
-2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de Jauregui, equivalentes a las migraciones 001 a 014, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
+2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de Jauregui, equivalentes a las migraciones 001 a 015, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
 3. En **Project Settings → Data API → Exposed schemas**, agrega `lagrita` y guarda.
 4. Elige el dominio de acceso de Jauregui. Por defecto es `lagrita.` seguido de `SUPABASE_LOGIN_DOMAIN` (por ejemplo, `lagrita.tu-dominio-de-acceso`). Para usar otro, define `SUPABASE_LOGIN_DOMAIN_LAGRITA` en Netlify (Builds y Functions) y vuelve a desplegar.
 5. En **Authentication → Users**, crea las cuentas de Jauregui con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Por ejemplo, `administrador@lagrita.tu-dominio-de-acceso` y `cajera1@…` a `cajera3@…`.
@@ -91,22 +108,37 @@ El repositorio incluye `netlify.toml` y `.nvmrc` (Node 24, adaptador de Next.js)
 
 Habilita las variables para Builds y Functions y vuelve a desplegar después de cambiarlas. La app necesita solo la clave publicable: no publiques contraseñas ni la clave `service_role`. La insignia «Powered by Netlify» se desactivó desde **Project configuration → General**.
 
+### Cambiar el enlace a Farmacia La Grita
+
+El nombre del enlace `*.netlify.app` se cambia en Netlify, no en el código: **Project configuration → General → Project details → Change project name** (por ejemplo, `farmacia-la-grita`, que da `https://farmacia-la-grita.netlify.app`). El enlace anterior deja de funcionar.
+
+Un dominio nuevo es, para el navegador, otra app con su propio almacenamiento. Antes de cambiarlo:
+
+1. En cada equipo, abre la app con internet y espera a que no queden ventas por sincronizar (ni facturas en espera que se quieran conservar).
+2. Cambia el nombre en Netlify.
+3. En cada equipo, abre el enlace nuevo, instala la app otra vez y vuelve a preparar el dispositivo (y marca **Recordar este equipo** en las cajas).
+
+No cambies `SUPABASE_LOGIN_DOMAIN`: es el dominio de los usuarios de Supabase, no el del enlace.
+
 ## Operación durante un apagón
 
-- Con internet, inicia sesión en el teléfono, tableta o computadora y pulsa **Preparar dispositivo**. Registra una clave local de al menos 12 caracteres, distinta de la contraseña de usuario. Comprueba que el menú muestre **Dispositivo preparado** antes de cortar la red.
+- Con internet, inicia sesión en el teléfono, tableta o computadora y pulsa **Preparar dispositivo**. Registra una clave local de al menos 12 caracteres. Comprueba que el menú muestre **Dispositivo preparado** antes de cortar la red.
+- **Recordar este equipo** (marcado por defecto para cajeras, desmarcado para administración): la próxima vez, la pantalla de acceso muestra **Entrar como cajera1** y abre sin pedir la contraseña ni la clave local, con o sin internet. La sesión queda guardada en el equipo y, al volver la red, sincroniza sola, sin **Reconectar**. Úsalo solo en los equipos de la farmacia: quien tenga el equipo en la mano puede abrir ese usuario.
+- En un equipo compartido, cada usuario recordado aparece en la lista. **Cambiar de usuario** (en el menú) vuelve a la pantalla de acceso sin olvidar a nadie. **Olvidar este equipo** (en el Resumen) borra la llave guardada: la próxima vez se piden la contraseña y la clave. Las ventas guardadas no se borran.
+- La llave que recuerda el equipo es una llave del navegador que no se puede copiar ni exportar. Otro navegador, otro equipo, una ventana privada o borrar los datos del sitio obligan a preparar el dispositivo otra vez. La autorización sin conexión sigue venciendo según la configuración (de 1 a 72 horas); con internet se renueva sola.
+- Sin **Recordar este equipo**, sin red se pulsa **Acceder sin conexión** con el usuario y la clave local, y al volver la red hay que pulsar **Reconectar** con la contraseña.
+- Si en un mismo equipo entra otro usuario con su contraseña, el usuario recordado puede tener que pulsar **Reconectar** una vez para volver a sincronizar; puede seguir vendiendo mientras tanto.
 - Instala la app cuando el navegador lo ofrezca. En iPhone o iPad, usa Safari y **Compartir → Añadir a pantalla de inicio**. Si el acceso instalado usa otro almacenamiento, prepáralo también con internet.
-- Sin red, abre la app, elige la farmacia y pulsa **Acceder sin conexión** con tu usuario y la clave local. La clave desbloquea el dispositivo una vez por sesión; el botón **Bloquear sesión** lo cierra manualmente. La autorización sin conexión vence según la configuración (de 1 a 72 horas).
-- Al volver la red, una sesión autenticada sincroniza en segundo plano. Si ingresaste con la clave local, pulsa **Reconectar** e introduce tu contraseña. Revisa los errores que muestre la pantalla.
 - Conserva la app y los datos del navegador mientras haya ventas pendientes. Borrar los datos, perder el dispositivo o usar una ventana privada puede impedir recuperar las ventas locales. Administración debe conciliar las operaciones pendientes de una cuenta antes de desactivarla.
 - Una venta hecha en un equipo sin conexión no es visible para los demás hasta que ese equipo sincroniza. Sincroniza todos los equipos de la caja antes de cerrar un turno.
-- En **Pendientes fiscales**, registra la fecha y la referencia del documento fiscal una vez emitido. En **Reportes**, elige el período y descarga el resumen. Los cobros se muestran netos por moneda, con el total de referencia en USD.
+- En **Pendientes fiscales** (administración), registra la fecha y la referencia del documento fiscal una vez emitido. En **Reportes** (administración), elige el período y descarga el resumen. Los cobros se muestran netos por moneda, con el total de referencia en USD.
 - Para impresión térmica, elige 58 mm u 80 mm en el comprobante y ajusta el ancho de papel en la impresora.
 
 ## Turnos y cierres diarios
 
 - Las cuentas `cajera1`, `cajera2` y `cajera3` están vinculadas a las cajas 1, 2 y 3. La caja lógica 4 es **Administración**.
 - En **Cierres diarios**, cada usuario pulsa **Iniciar turno** con conexión y prepara o actualiza su dispositivo. Al terminar, sincroniza las ventas y pulsa **Cerrar turno**. Se pueden abrir varios turnos al día. Un turno nocturno continúa hasta cerrarlo y su fecha de reporte es la de apertura (hora de Venezuela).
-- Cada turno tiene su PDF. Administración descarga un consolidado de los turnos cerrados de las tres cajas y de Administración, sin repetir ventas, y ve todos los turnos; cada cajera ve solo los suyos.
+- Solo administración ve importes y descarga PDF: el de cada turno y el consolidado de los turnos cerrados de las tres cajas y de Administración, sin repetir ventas. Cada cajera ve solo sus turnos, con la cantidad de ventas, las unidades y los productos vendidos, sin montos. Desde la migración 015 el servidor ya no le envía importes.
 - Los cobros se suman netos (recibido menos cambio) por moneda y método. Los equivalentes usan la tasa registrada en cada venta.
 - Si una venta se sincroniza o se anula después del cierre, el cierre avisa que hay cambios. Su responsable emite una nueva versión del PDF sin perder la anterior.
 - El servidor impide cerrar un turno o abrir uno nuevo mientras haya pendientes conocidos sin resolver, e identifica los equipos que los comunicaron.
@@ -158,5 +190,6 @@ Cada farmacia importa su propio catálogo, ingresando con su cuenta de administr
 | 012 | Cobros, cambio y cierres por moneda y método |
 | 013 | Panel por turno completo |
 | 014 | Pendientes compartidos entre equipos, anulaciones autorizadas y sesión local sin bloqueo por inactividad. Aplicada en producción el 19 de noviembre de 2026 |
+| 015 | Cajeras sin montos: turnos, cierres y panel devuelven a las cajeras solo ventas, unidades y productos. **Pendiente de aplicar** |
 
-Para Jauregui, todas se aplican juntas con `supabase/sucursales/lagrita.sql`. Las facturas en espera no requieren migración: se guardan solo en el dispositivo.
+Para Jauregui, todas se aplican juntas con `supabase/sucursales/lagrita.sql`. Las facturas en espera y **Recordar este equipo** no requieren migración: se guardan solo en el dispositivo.

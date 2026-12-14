@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { currentBranch, selectBranch } from "@/lib/brand";
 import { branches, branchIds, type BranchId } from "@/lib/branches";
 import { motion, useReducedMotion } from "framer-motion";
-import { Activity, ArrowDownToLine, ArrowRight, BarChart3, ClipboardCheck, Clock3, CloudOff, HeartPulse, History, LayoutGrid, LockKeyhole, Menu, Package, RefreshCw, Settings2, ShieldCheck, ShoppingCart, Users, Wifi, X } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowRight, BarChart3, ClipboardCheck, Clock3, CloudOff, HeartPulse, History, LayoutGrid, LogOut, Menu, Package, RefreshCw, Settings2, ShieldCheck, ShoppingCart, Users, Wifi, X } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { displayDate, localDay, money, type Receipt } from "@/lib/domain";
 import { accessError, useOperation, type Operation } from "@/lib/use-operation";
+import { rememberedUsers, type RememberedUser } from "@/lib/vault";
 import { Inventory } from "./inventory";
 import { Sales } from "./sales";
 import { ReceiptView, Records, Reports, summarize } from "./records";
@@ -72,9 +73,9 @@ export function Pharmacy() {
       <div className="sidebar-bottom">
         <div className="sidebar-ready"><ShieldCheck size={20} /><div><b>{op.local && op.workerReady ? "Dispositivo preparado" : op.local ? "Preparando acceso sin conexión" : op.prepared ? "Dispositivo bloqueado" : "Dispositivo sin preparar"}</b><small>{op.local && op.workerReady ? "La app puede abrirse sin red." : "Prepara el acceso con internet."}</small></div></div>
         <div className="sidebar-user"><div className="avatar">{op.profile.username.slice(0, 2).toUpperCase()}</div><div><strong>{op.profile.username}</strong><small>{op.profile.role === "admin" ? "Administrador" : "Cajero"}</small></div>
-          <Button variant="ghost" className="icon-button" aria-label="Bloquear sesión" title="Bloquear sesión" onClick={() => {
+          <Button variant="ghost" className="icon-button" aria-label="Cambiar de usuario" title={op.remembered ? "Cambiar de usuario (este equipo te sigue recordando)" : "Cambiar de usuario"} onClick={() => {
             setReceipt(null); setView("dashboard"); setDevice(false); setReconnect(false); void op.lock();
-          }}><LockKeyhole size={17} /></Button></div>
+          }}><LogOut size={17} /></Button></div>
       </div>
     </aside>
     <div className="workspace">
@@ -122,6 +123,14 @@ function Login({ op }: { op: Operation }) {
   useEffect(() => { setBranch(currentBranch().id); }, []);
   useEffect(() => { if (branch === currentBranch().id) document.title = branches[branch].brand.name; }, [branch]);
   const brand = branches[branch].brand;
+  const [known, setKnown] = useState<RememberedUser[]>([]);
+  const [opening, setOpening] = useState("");
+  useEffect(() => {
+    let live = true;
+    if (branch !== currentBranch().id) return;
+    rememberedUsers().then((users) => { if (live) setKnown(users); }).catch(() => { if (live) setKnown([]); });
+    return () => { live = false; };
+  }, [branch]);
   const { register, handleSubmit, resetField, formState } = useForm<{ username: string; password: string }>();
   const submit = handleSubmit(async ({ username, password }) => {
     setError("");
@@ -141,6 +150,15 @@ function Login({ op }: { op: Operation }) {
             onClick={() => { selectBranch(id); setBranch(id); setError(""); }}>{branches[id].label}</button>)}
         </div>
         {error && <Notice>{error}</Notice>}
+        {known.length > 0 && <div className="remembered-users" aria-label="Usuarios recordados en este equipo">
+          <p className="muted">Recordados en este equipo</p>
+          {known.map((user) => <Button key={user.username} variant="outline" className="full" disabled={Boolean(opening) || formState.isSubmitting}
+            onClick={async () => {
+              setOpening(user.username); setError("");
+              try { await op.openRemembered(user.username); } catch (error) { setError(accessError(error)); } finally { setOpening(""); }
+            }}><span>{opening === user.username ? "Abriendo…" : "Entrar como " + user.username}</span><small>{user.role === "admin" ? "Administrador" : "Cajero"}</small></Button>)}
+          <p className="muted">¿Otro usuario? Ingresa abajo con su contraseña.</p>
+        </div>}
         <form className="stack" onSubmit={submit}>
           <Field label="Nombre de usuario"><input autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Tu nombre de usuario" required maxLength={32} {...register("username")} /></Field>
           <Field label={offline ? "Clave del dispositivo" : "Contraseña"}><input type="password" autoComplete={offline ? "off" : "current-password"} placeholder={offline ? "Tu clave local" : "Tu contraseña"} required maxLength={128} {...register("password")} /></Field>
@@ -168,6 +186,8 @@ function Login({ op }: { op: Operation }) {
 function DeviceSetup({ op }: { op: Operation }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Recomendado para cajas fijas. Para administración queda desmarcado: abre todo sin claves en este equipo.
+  const [keep, setKeep] = useState(op.profile?.role !== "admin");
   return <section className="card stack">
     <h2>{op.prepared ? "Desbloquear dispositivo" : "Preparar este dispositivo"}</h2>
     <p className="muted">{op.prepared ? "Escribe la clave local una vez para esta sesión. Se mantiene desbloqueada mientras uses la app; puedes bloquearla manualmente al terminar." :
@@ -179,10 +199,12 @@ function DeviceSetup({ op }: { op: Operation }) {
       const passphrase = String(data.get("phrase"));
       if (!op.prepared && passphrase !== data.get("confirm")) { setError("Las claves deben coincidir."); return; }
       setBusy(true); setError("");
-      try { await op.prepare(passphrase); } catch (error) { setError(accessError(error)); } finally { setBusy(false); }
+      try { await op.prepare(passphrase, keep); } catch (error) { setError(accessError(error)); } finally { setBusy(false); }
     }}>
       <Field label="Clave del dispositivo"><input id="device-passphrase" name="phrase" type="password" autoComplete={op.prepared ? "off" : "new-password"} required minLength={12} maxLength={128} /></Field>
       {!op.prepared && <Field label="Confirmar clave"><input name="confirm" type="password" autoComplete="new-password" required minLength={12} maxLength={128} /></Field>}
+      <label className="check-line"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        <span><b>Recordar este equipo</b><small>No volverá a pedir la clave local ni la contraseña en este navegador, aunque se cierre o se vaya la luz. Úsalo solo en el equipo de la farmacia.{op.profile?.role === "admin" ? " Como administradora, cualquiera con acceso a este equipo podría abrir tu usuario." : ""}</small></span></label>
       <div><Button type="submit" disabled={busy}>{busy ? "Preparando…" : op.prepared ? "Desbloquear" : "Autorizar dispositivo"}</Button></div>
     </form>
   </section>;
@@ -246,7 +268,23 @@ function Dashboard({ op, open }: { op: Operation; open: (page: View) => void }) 
       <section className="card stack"><div className="section-title"><div><h2>Operación durante apagones</h2><p>Estado de la preparación del dispositivo</p></div><Clock3 size={21} /></div>
         <div className="list-line"><span>Autorización local</span><strong>{op.local ? displayDate(op.local.grant.expires_at) : "Por preparar"}</strong></div>
         <div className="list-line"><span>Apertura sin conexión</span><strong>{op.workerReady ? "Caché lista" : "Por verificar"}</strong></div>
+        {op.local && <div className="list-line"><span>Equipo recordado</span><strong>{op.remembered ? "Sí, sin claves" : "No"}</strong></div>}
+        {op.local && <RememberToggle op={op} />}
       </section>
     </div>
   </>;
+}
+
+function RememberToggle({ op }: { op: Operation }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return <div className="stack">
+    {error && <Notice>{error}</Notice>}
+    <div><Button variant="ghost" disabled={busy} onClick={async () => {
+      setBusy(true); setError("");
+      try { await op.rememberDevice(!op.remembered); } catch (e) { setError(accessError(e)); } finally { setBusy(false); }
+    }}>{op.remembered ? "Olvidar este equipo" : "Recordar este equipo"}</Button></div>
+    <small>{op.remembered ? "Al olvidarlo, la próxima vez se pedirá la contraseña y la clave del dispositivo. Las ventas guardadas no se borran." :
+      "Al recordarlo, este navegador abrirá tu usuario sin pedir claves hasta que lo olvides."}</small>
+  </div>;
 }

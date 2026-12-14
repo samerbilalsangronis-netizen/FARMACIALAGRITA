@@ -12,6 +12,14 @@ import { TurnPeriod } from "./turn-period";
 import { Button } from "./ui/button";
 import { Empty, Field, Heading, Notice } from "./ui/shared";
 
+/** Productos y unidades vendidos, sin importes: es lo que ven las cajeras. */
+export function ProductUnits({ summary, open = false }: { summary: Pick<Summary, "products">; open?: boolean }) {
+  if (!summary.products?.length) return null;
+  return <details open={open}><summary>Ver productos vendidos</summary>
+    {summary.products.map((p) => <div className="list-line" key={p.product_id + p.name}><span>{p.name}</span><strong>{count.format(p.units)}</strong></div>)}
+  </details>;
+}
+
 export type Summary = {
   sales: number;
   units: number;
@@ -167,7 +175,7 @@ export function DailyRegisters({ op, dashboard = false, readOnly = false }: { op
 
   return <>
     {dashboard ? <div className="section-title"><div><h2>Ventas por turno de caja</h2><p>Cada caja muestra su turno abierto o el último turno cerrado, con todos sus cobros, aunque abarque varios días.</p></div></div> :
-      <Heading label="OPERACIÓN DE CAJA" title="Cierres diarios">{admin ? "Consulta los cierres de las tres cajas y descarga el consolidado." : "Revisa tus ventas sincronizadas y registra el cierre de tu caja."}</Heading>}
+      <Heading label="OPERACIÓN DE CAJA" title="Cierres diarios">{admin ? "Consulta los cierres de las tres cajas y descarga el consolidado." : "Revisa los productos que vendiste y registra el cierre de tu caja. Los importes solo los ve administración."}</Heading>}
     {!dashboard && <div className="toolbar">
       <Field label="Fecha de operación"><input type="date" value={day} max={today} disabled={busy}
         onChange={(event) => { if (event.target.value) setDate(event.target.value); setConfirm(false); setError(""); setNotice(""); }} /></Field>
@@ -190,19 +198,16 @@ export function DailyRegisters({ op, dashboard = false, readOnly = false }: { op
           <div className="section-title"><div><h3>{registerLabel(box.register_no)}</h3><p>{(dashboard ? turn?.cashier_name : null) ?? box.username ?? "Sin cajera asignada"}</p></div>
             <div className="actions">
               <span className={"pill " + (dashboard ? open ? "green" : "" : box.changed ? "warning" : box.closure ? "green" : "")}>{dashboard ? turnStatus : status(box)}</span>
-              {!dashboard && box.closure && <Button variant={admin ? "outline" : "default"} disabled={busy}
+              {admin && !dashboard && box.closure && <Button variant={admin ? "outline" : "default"} disabled={busy}
                 onClick={() => void download(box.register_no)}><Download size={17} /> PDF de la caja</Button>}
             </div></div>
           {dashboard && (turn ? <div className="stack turn-period-wrap"><TurnPeriod startedAt={turn.started_at} endedAt={turn.ended_at} /><small>Totales del turno completo</small></div> : <small>Esta caja todavía no tiene un turno registrado.</small>)}
           {dashboard && box.changed && <Notice>Hay movimientos sincronizados después del cierre. Actualiza el cierre en Cierres diarios para incorporarlos en este resumen y en su PDF.</Notice>}
           <div className="list-line"><span>Ventas / unidades</span><strong>{count.format(summary.sales)} / {count.format(summary.units)}</strong></div>
-          <CollectionTotals summaries={[summary]} /><small>Total de referencia de las ventas: {money(summary.usd)}.</small>
-          {summary.without_rate > 0 && <p className="muted">{summary.without_rate} ventas carecen de una tasa registrada.</p>}
-          {!!summary.products.length && <details><summary>Ver productos vendidos</summary>
-            {summary.products.map((p) => <div className="list-line" key={p.product_id + p.name}><span>{p.name}</span><strong>{count.format(p.units)}</strong></div>)}
-          </details>}
+          {admin && <><CollectionTotals summaries={[summary]} /><small>Total de referencia de las ventas: {money(summary.usd)}.</small>
+          {summary.without_rate > 0 && <p className="muted">{summary.without_rate} ventas carecen de una tasa registrada.</p>}</>}
+          <ProductUnits summary={summary} />
           {!dashboard && <>
-            {!admin && !box.closure && !confirm && <p className="muted">El PDF estará disponible en esta tarjeta al confirmar el cierre.</p>}
             {box.closure && <p className="muted">Versión {box.closure.revision} · {displayDate(box.closure.closed_at)} · {box.closure.cashier_name}</p>}
             {box.changed && <Notice>Hay ventas sincronizadas o anulaciones posteriores al cierre. La cajera puede generar una nueva versión.</Notice>}
             <div className="actions">

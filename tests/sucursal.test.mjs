@@ -67,6 +67,10 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
     payments: [{ method: "cash", currency: "USD", amount: "10", change_amount: "0" }] };
   await rpc("lagrita.confirm_sale($1)", [sale]);
   assert.equal(await rpc("lagrita.close_register_shift($1)", [shift]), 1);
+  const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
+  const [turn] = await rpc("lagrita.register_shift_day($1)", [day]);
+  assert.equal(turn.summary.units, 2);
+  assert.equal("usd" in turn.summary || "usd" in turn.closure.summary || "payments" in turn.summary, false);
   await assert.rejects(rpc("public.authorize_device()"));
 
   await as(fwAdmin);

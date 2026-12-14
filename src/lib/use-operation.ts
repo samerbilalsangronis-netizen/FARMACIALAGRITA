@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { heldSalesLimit, type Catalog, type Customer, type Grant, type HeldSale, type Profile, type QueuedSale, type Receipt } from "./domain";
-import { adjustedNow, enroll, expired, hasVault, persist, unlock, type Vault, type VaultSession } from "./vault";
-import { administratorRpc, rpc, signIn, supabase } from "./supabase";
+import { adjustedNow, enroll, expired, forget, hasVault, isRemembered, persist, remember, unlock, unlockRemembered, type Vault, type VaultSession } from "./vault";
+import { administratorRpc, clearSession, keepSession, rpc, signIn, storedSessionUser, supabase } from "./supabase";
 
 import { applyPendingResolution, pendingEntries, type PendingResolution } from "./pending-sales";
 
@@ -22,6 +22,7 @@ export function useOperation() {
   const [workerReady, setWorkerReady] = useState(false);
   const [syncProblem, setSyncProblem] = useState("");
   const [held, setHeld] = useState<HeldSale[]>([]);
+  const [remembered, setRemembered] = useState(false);
   const heldMemory = useRef<HeldSale[]>([]);
   const historyLimit = useRef(500);
   const [historyTruncated, setHistoryTruncated] = useState(false);
@@ -280,20 +281,34 @@ export function useOperation() {
     };
   }, [sync]);
 
+  // Abre la bóveda ya descifrada. Si este equipo guarda la sesión del mismo usuario, sincroniza sin pedir la contraseña.
+  async function openVault(stored: VaultSession, rememberedHere: boolean) {
+    const linked = rememberedHere && storedSessionUser() === stored.vault.profile.id;
+    if (expired(stored.vault) && !(linked && navigator.onLine)) throw new Error("El acceso sin conexión venció. Conéctate e inicia sesión con tu contraseña para renovarlo.");
+    if (rememberedHere) keepSession(true);
+    session.current = stored;
+    active.current = stored.vault.profile;
+    authenticated.current = linked;
+    setProfile(active.current);
+    setLocal(stored.vault);
+    heldMemory.current = stored.vault.held ?? [];
+    setHeld(heldMemory.current);
+    setCatalog(stored.vault.grant.catalog);
+    setPrepared(true);
+    setRemembered(rememberedHere);
+    setConnection("offline");
+    if (linked) void sync(true);
+  }
+
+  /** Entra con un usuario recordado en este equipo, sin contraseña ni clave local. */
+  async function openRemembered(username: string) {
+    await openVault(await unlockRemembered(username), true);
+  }
+
   async function login(username: string, password: string, offlineMode: boolean) {
     if (offlineMode) {
       const stored = await unlock(username, password);
-      if (expired(stored.vault)) throw new Error("El acceso sin conexión venció. Conéctate e inicia sesión para renovarlo.");
-      session.current = stored;
-      active.current = stored.vault.profile;
-      authenticated.current = false;
-      setProfile(active.current);
-      setLocal(stored.vault);
-      heldMemory.current = stored.vault.held ?? [];
-      setHeld(heldMemory.current);
-      setCatalog(stored.vault.grant.catalog);
-      setPrepared(true);
-      setConnection("offline");
+      await openVault(stored, await isRemembered(username));
       return;
     }
     if (active.current && active.current.username !== username) throw new Error("Vuelve a conectar con el mismo usuario.");
@@ -302,6 +317,20 @@ export function useOperation() {
     if (session.current && session.current.vault.profile.id !== p.id) throw new Error("Esta sesión pertenece a otra cuenta.");
     const snapshot = await rpc<Catalog>("catalog");
     const ready = await hasVault(p.username);
+    const rememberedHere = ready && await isRemembered(p.username);
+    keepSession(rememberedHere);
+    if (rememberedHere && !session.current) {
+      try {
+        const stored = await unlockRemembered(p.username);
+        if (stored.vault.profile.id === p.id) {
+          session.current = stored;
+          setLocal(stored.vault);
+          heldMemory.current = mergeHeld(stored.vault.held);
+          setHeld(heldMemory.current);
+        }
+      } catch { /* Sin llave recordada: se desbloquea con la clave local como antes. */ }
+    }
+    setRemembered(rememberedHere && Boolean(session.current));
     active.current = p;
     authenticated.current = true;
     setProfile(p);
@@ -315,7 +344,7 @@ export function useOperation() {
       .catch((error) => setSyncProblem(accessError(error)));
   }
 
-  async function prepare(passphrase: string) {
+  async function prepare(passphrase: string, rememberHere = false) {
     await serialize(async () => {
       const p = active.current;
       if (!p || !authenticated.current) throw new Error("Inicia sesión con internet para preparar este dispositivo.");
@@ -332,6 +361,9 @@ export function useOperation() {
       }
       heldMemory.current = session.current.vault.held ?? [];
       setHeld(heldMemory.current);
+      if (rememberHere) await remember(session.current); else await forget(p.username);
+      keepSession(rememberHere);
+      setRemembered(rememberHere);
       setPrepared(true);
       setCatalog(grant.catalog);
       void navigator.storage?.persist?.();
@@ -429,20 +461,34 @@ export function useOperation() {
     return customer;
   }
 
+  /** Activa o quita "Recordar este equipo" para el usuario abierto, sin volver a pedir la clave. */
+  async function rememberDevice(on: boolean) {
+    await serialize(async () => {
+      const current = session.current;
+      if (!current) throw new Error("Desbloquea el dispositivo para cambiar esta opción.");
+      if (on) await remember(current); else await forget(current.row.id);
+      keepSession(on);
+      setRemembered(on);
+    });
+  }
+
+  // "Cambiar de usuario": cierra la vista actual. Un usuario recordado conserva su sesión en el equipo;
+  // los demás cierran la sesión y deben volver a escribir sus claves.
   const lock = useCallback(async () => {
     await serialize(async () => {
+      const keep = remembered;
+      setRemembered(false);
       session.current = null;
       active.current = null;
       authenticated.current = false;
       heldMemory.current = []; setHeld([]);
       setProfile(null); setLocal(null); setCatalog(null); setRemoteCustomers([]); setReceipts([]); setRemotePending([]); setSyncProblem("");
       historyLimit.current = 500; setHistoryTruncated(false); setPrepared(false); setConnection("offline");
-      try { await supabase().auth.signOut({ scope: "local" }); } catch { /* Session storage is cleared below. */ }
-      for (const key of Object.keys(window.sessionStorage)) {
-        if (key.startsWith("sb-") && key.includes("-auth-token")) window.sessionStorage.removeItem(key);
-      }
+      if (keep) return;
+      try { await supabase().auth.signOut({ scope: "local" }); } catch { /* La sesión guardada se borra abajo. */ }
+      clearSession();
     });
-  }, [serialize]);
+  }, [serialize, remembered]);
 
   // La clave abre la bóveda una sola vez por sesión. Solo el bloqueo manual la cierra.
   async function renewDevice() {
@@ -499,7 +545,7 @@ export function useOperation() {
     profile, catalog, local, connection, prepared, workerReady, syncProblem, historyTruncated, needsReconnect: Boolean(profile && !authenticated.current),
     receipts: [...merged.values()].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
     customers,
-    held, swapHeld,
+    held, swapHeld, remembered, rememberDevice, openRemembered,
     registerCustomer, login, prepare, queue, lock, sync, wallClock, loadMoreHistory, invalidateShift, renewDevice, cancelSale,
   };
 }

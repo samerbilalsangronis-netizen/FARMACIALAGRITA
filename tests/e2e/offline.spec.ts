@@ -125,10 +125,9 @@ test("registra cliente y venta offline, reabre la PWA y sincroniza una sola vez"
   const reopened = await context.newPage();
   reopened.on("pageerror", (error) => errors.push(error.message));
   await reopened.goto("/");
-  await reopened.getByRole("button", { name: "Acceder sin conexión" }).click();
-  await reopened.getByLabel("Nombre de usuario").fill("cajero01");
-  await reopened.getByLabel("Clave del dispositivo").fill("mi clave local de prueba");
-  await reopened.getByRole("button", { name: "Desbloquear", exact: true }).click();
+  // Equipo recordado: se entra con un toque, sin contraseña ni clave local, aun sin internet.
+  await reopened.getByRole("button", { name: /Entrar como cajero01/ }).click();
+  await expect(reopened.getByLabel("Clave del dispositivo")).toHaveCount(0);
   await expect(reopened.getByText("1 venta pendiente de sincronizar", { exact: false })).toBeVisible();
   await reopened.getByRole("button", { name: "Historial de ventas" }).click();
   await expect(reopened.getByText("Guardada en el dispositivo", { exact: true })).toBeVisible();
@@ -137,10 +136,9 @@ test("registra cliente y venta offline, reabre la PWA y sincroniza una sola vez"
   await reopened.getByRole("button", { name: "Historial de ventas", exact: true }).click();
 
   await context.setOffline(false);
-  await reopened.getByRole("button", { name: "Reconectar", exact: true }).click();
-  await reopened.getByLabel("Contraseña de usuario").fill("prueba-ficticia");
-  await reopened.getByRole("button", { name: "Ingresar y sincronizar" }).click();
+  // La sesión quedó guardada en el equipo: sincroniza sola al volver la conexión, sin "Reconectar".
   await expect(reopened.getByRole("table").getByText("Sincronizada", { exact: true })).toBeVisible();
+  await expect(reopened.getByRole("button", { name: "Reconectar", exact: true })).toHaveCount(0);
   await reopened.getByRole("button", { name: "Actualizar y sincronizar" }).click();
   await expect(reopened.getByRole("status").filter({ hasText: "En línea" })).toBeVisible();
   expect(customerSaves).toBe(1);
@@ -309,7 +307,9 @@ test("cada cajera cierra su caja y la administración descarga los tres cierres"
         await page.getByRole("button", { name: "Cerrar caja", exact: true }).click();
         await page.getByRole("button", { name: "Confirmar cierre" }).click();
         await expect(page.getByText("Cierre registrado · Versión 1")).toBeVisible();
-        await expect(page.getByRole("button", { name: "PDF de la caja" })).toBeEnabled();
+        // Las cajeras ya no reciben el reporte: ni PDF ni importes, solo productos y unidades.
+        await expect(page.getByRole("button", { name: "PDF de la caja" })).toHaveCount(0);
+        await expect(page.getByText(/Total de referencia/)).toHaveCount(0);
       } else {
         await expect(page.getByRole("heading", { name: "Caja 3", exact: true })).toBeVisible();
         const downloading = page.waitForEvent("download");
@@ -364,8 +364,10 @@ test("abre dos turnos, bloquea ventas sin turno y descarga cierres con horario c
   await page.getByRole("button",{name:"Ir a Cierres diarios"}).click(); await page.getByRole("button",{name:"Iniciar turno",exact:true}).click();
   await page.getByRole("button",{name:"Cerrar turno",exact:true}).click(); await page.getByRole("button",{name:"Confirmar cierre",exact:true}).click();
   await expect(page.getByText("Turno cerrado",{exact:true})).toHaveCount(2);
-  const downloading=page.waitForEvent("download"); await page.getByRole("button",{name:"PDF del turno",exact:true}).last().click(); const download=await downloading;
-  await download.saveAs(testInfo.outputPath("cierre-turno.pdf"));
+  // Aunque el servidor aún envíe importes (migración 015 sin aplicar), la cajera solo ve productos y unidades.
+  await expect(page.getByRole("button",{name:"PDF del turno",exact:true})).toHaveCount(0);
+  await expect(page.getByText(/Cobros reales|Total de referencia/)).toHaveCount(0);
+  await expect(page.getByText("Acetaminofén").first()).toBeVisible();
   await page.screenshot({path:testInfo.outputPath("turnos.png"),fullPage:true});
   expect(shifts).toHaveLength(2); expect(shifts.every(s=>s.closure)).toBe(true);
 });

@@ -3,11 +3,11 @@ import "./styles.css";
 import { themeBootScript } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "FarmaWorld · Farmacia Jauregui",
+  title: "Farmacia La Grita",
   description: "Control de ventas, inventario y operación durante apagones.",
   robots: { index: false, follow: false },
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "Farmacias" },
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "Farmacia La Grita" },
   icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };
 export const viewport: Viewport = { themeColor: "#0b2a8a", width: "device-width", initialScale: 1 };

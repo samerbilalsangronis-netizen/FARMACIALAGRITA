@@ -6,7 +6,7 @@ import { collectionTotals, displayDate, registerLabel, localDay, money } from "@
 import { rpc } from "@/lib/supabase";
 import { accessError, type Operation } from "@/lib/use-operation";
 import { CollectionTotals } from "./collection-totals";
-import { DailyRegisters, type Summary } from "./registers";
+import { DailyRegisters, ProductUnits, type Summary } from "./registers";
 import { Button } from "./ui/button";
 import { Empty, Field, Heading, Notice } from "./ui/shared";
 
@@ -65,7 +65,7 @@ function ShiftRegisters({ op }: { op: Operation }) {
     if (mutation.current || pending || op.connection !== "online" || (shift && shifts.find(s=>s.id===shift)?.pending_count)) return;
     mutation.current = true; setBusy(true); setError(""); setNotice("");
     try {
-      if (shift) { await rpc("close_register_shift", { shift }); await op.invalidateShift(shift); setNotice("Cierre del turno guardado. Ya puedes descargar su PDF."); }
+      if (shift) { await rpc("close_register_shift", { shift }); await op.invalidateShift(shift); setNotice(admin ? "Cierre del turno guardado. Ya puedes descargar su PDF." : "Cierre del turno guardado. Administración recibe el reporte con los importes."); }
       else { await rpc("open_register_shift", { request_id: openingId.current }); openingId.current = crypto.randomUUID(); setDay(localDay()); setNotice("Turno iniciado. Prepara o actualiza el dispositivo para continuar con las ventas."); }
       setConfirm(null);
       await op.sync(true);
@@ -113,12 +113,14 @@ function ShiftRegisters({ op }: { op: Operation }) {
     return <section className="card stack" key={s.id}>
       <div className="section-title"><div><h3>{registerLabel(s.register_no)} · {s.cashier_name}</h3><p>Inicio: {displayDate(s.started_at)}</p><p>{s.ended_at ? "Fin: " + displayDate(s.ended_at) : "Continúa abierto, incluso después de medianoche."}</p></div><span className={"pill " + (s.changed ? "warning" : "green")}>{s.ended_at ? s.changed ? "Cierre por actualizar" : "Turno cerrado" : "Turno abierto"}</span></div>
       <div className="list-line"><span>Ventas / unidades</span><strong>{count.format(summary.sales)} / {count.format(summary.units)}</strong></div>
-      <CollectionTotals summaries={[summary]} />
-      <small>Total de referencia de las ventas: {money(summary.usd)}. Los recuadros muestran el cobro real en cada moneda, descontando el cambio.</small>
+      {admin ? <>
+        <CollectionTotals summaries={[summary]} />
+        <small>Total de referencia de las ventas: {money(summary.usd)}. Los recuadros muestran el cobro real en cada moneda, descontando el cambio.</small>
+      </> : <ProductUnits summary={summary} open />}
       {Boolean(s.pending_count) && <Notice>{s.pending_count} operaciones pendientes comunicadas por {s.pending_devices || "otro equipo"}. Revisa Historial de ventas; deben sincronizarse o anularse antes del cierre.</Notice>}
       {s.changed && <Notice>Se sincronizaron ventas o anulaciones después del cierre. Su responsable puede actualizarlo sin duplicar el turno.</Notice>}
       <div className="actions">
-        {s.closure && <Button variant="outline" disabled={busy} onClick={() => void download([s],true)}><Download size={17} /> PDF del turno</Button>}
+        {admin && s.closure && <Button variant="outline" disabled={busy} onClick={() => void download([s],true)}><Download size={17} /> PDF del turno</Button>}
         {ownShift(s) && (!s.ended_at || s.changed) && <Button disabled={busy || pending || Boolean(s.pending_count) || op.connection !== "online"} onClick={() => setConfirm(s.id)}>{s.ended_at ? "Actualizar cierre" : "Cerrar turno"}</Button>}
       </div>
       {s.closure && <small>Versión {s.closure.revision} · {displayDate(s.closure.closed_at)}</small>}
@@ -134,7 +136,7 @@ function ShiftRegisters({ op }: { op: Operation }) {
       {admin && <Button disabled={!connected || busy || !history.length} onClick={() => void download(history)}><Download size={17} /> PDF consolidado de turnos</Button>}
       {data?.day === day && !ownActive.length && <Button disabled={busy || pending || op.connection !== "online"} onClick={() => void change()}>Iniciar turno</Button>}
     </div>
-    {data?.day === day && <section className="card stack"><h2>Cobros reales · Fecha de apertura {day}</h2><CollectionTotals summaries={shifts.filter((s) => s.business_day === day).map((s) => s.closure?.summary ?? s.summary)} /><small>Incluye los turnos visibles de esta fecha, abiertos y cerrados. Los importes se suman en su moneda original y descuentan el cambio.</small></section>}
+    {admin && data?.day === day && <section className="card stack"><h2>Cobros reales · Fecha de apertura {day}</h2><CollectionTotals summaries={shifts.filter((s) => s.business_day === day).map((s) => s.closure?.summary ?? s.summary)} /><small>Incluye los turnos visibles de esta fecha, abiertos y cerrados. Los importes se suman en su moneda original y descuentan el cambio.</small></section>}
     {op.catalog?.sync_controls_enabled && <small>El cierre comprueba los pendientes que ya comunicaron los equipos. Si otro equipo está sin internet, sincronízalo antes de cerrar: sus operaciones nuevas aún no pueden conocerse desde aquí.</small>}
     {active.length > 0 && <><h2>Turnos abiertos</h2><div className="register-grid">{active.map(card)}</div></>}
     <h2>Historial de turnos · {day}</h2>
