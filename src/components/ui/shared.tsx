@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
-import { pharmacyBrand } from "@/lib/brand";
+import { currentBrand } from "@/lib/brand";
+import type { Branch } from "@/lib/branches";
 
-export function Brand() {
+export function Brand({ brand = currentBrand() }: { brand?: Branch["brand"] }) {
   return <div className="brand">
-    <img src={pharmacyBrand.logo} alt={pharmacyBrand.name} width={1280} height={539} />
+    <img src={brand.logo} alt={brand.name} width={1280} height={539} />
     <small>CONTROL OPERATIVO</small>
   </div>;
 }

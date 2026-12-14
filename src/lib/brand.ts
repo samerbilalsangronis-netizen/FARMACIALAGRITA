@@ -1,10 +1,32 @@
-export const pharmacyBrand = {
-  name: "FarmaWorld San Gerardo C.A.",
-  logo: "/farmaworld-logo.jpeg",
-  rif: "J-41151592-2",
-};
+import { branches, isBranchId, type Branch, type BranchId } from "./branches";
+
+const preferenceKey = "farmacia-sucursal";
+let selected: BranchId | null = null;
+
+// La farmacia se fija al cargar la pestaña y solo cambia desde la pantalla de acceso.
+// Otra pestaña puede elegir otra farmacia sin afectar a la sesión abierta en esta.
+export function currentBranch(): Branch {
+  if (!selected) {
+    const stored = typeof window === "undefined" ? null : window.localStorage.getItem(preferenceKey);
+    selected = isBranchId(stored) ? stored : "farmaworld";
+  }
+  return branches[selected];
+}
+
+export function selectBranch(id: BranchId) {
+  selected = id;
+  try { window.localStorage.setItem(preferenceKey, id); } catch { /* La preferencia es opcional. */ }
+  document.title = branches[id].brand.name;
+}
+
+export const currentBrand = () => currentBranch().brand;
 
 export function pharmacyDisplayName(name?: string) {
   const configured = name?.trim();
-  return configured && configured !== "Farmacia La Grita" ? configured : pharmacyBrand.name;
+  const branch = currentBranch();
+  // En FarmaWorld el nombre predeterminado de la base ("Farmacia La Grita") se sustituye por la marca.
+  if (branch.id === "farmaworld") return configured && configured !== "Farmacia La Grita" ? configured : branch.brand.name;
+  return configured || branch.brand.name;
 }
+
+export const rifLine = (rif: string) => rif ? "RIF " + rif : "";

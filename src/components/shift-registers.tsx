@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
-import { pharmacyBrand, pharmacyDisplayName } from "@/lib/brand";
+import { currentBrand, pharmacyDisplayName } from "@/lib/brand";
 import { collectionTotals, displayDate, registerLabel, localDay, money } from "@/lib/domain";
 import { rpc } from "@/lib/supabase";
 import { accessError, type Operation } from "@/lib/use-operation";
@@ -77,7 +77,7 @@ function ShiftRegisters({ op }: { op: Operation }) {
   async function download(entries: Shift[], individual = false) {
     if (busy || !entries.length) return; setBusy(true); setError("");
     try {
-      const [{ createReportPdf }, image] = await Promise.all([import("@/lib/report-pdf"), fetch(pharmacyBrand.logo)]);
+      const [{ createReportPdf }, image] = await Promise.all([import("@/lib/report-pdf"), fetch(currentBrand().logo)]);
       if (!image.ok) throw new Error("No se pudo cargar el logo.");
       const summaries = entries.map((s) => s.closure!.summary);
       const collected = collectionTotals(summaries);
@@ -85,7 +85,7 @@ function ShiftRegisters({ op }: { op: Operation }) {
       const first = entries[0];
       const report = createReportPdf({
         title: individual ? "Cierre de turno · " + registerLabel(first.register_no) : "Cierres de turnos consolidados",
-        pharmacy: pharmacyDisplayName(settings?.pharmacy_name), logo: new Uint8Array(await image.arrayBuffer()), rif: pharmacyBrand.rif,
+        pharmacy: pharmacyDisplayName(settings?.pharmacy_name), logo: new Uint8Array(await image.arrayBuffer()), rif: currentBrand().rif,
         address: settings?.address, phone: settings?.phone, period: "Fecha de apertura " + first.business_day, issuedAt: displayDate(new Date().toISOString()),
         register: { label: individual ? "CIERRE INDIVIDUAL" : "REPORTE DE ADMINISTRACIÓN", facts: individual ? [
           { label: "RESPONSABLE", value: first.cashier_name }, { label: "INICIO", value: displayDate(first.started_at) }, { label: "FIN", value: displayDate(first.ended_at!) },

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { pharmacyBrand } from "@/lib/brand";
+import { currentBranch, selectBranch } from "@/lib/brand";
+import { branches, branchIds, type BranchId } from "@/lib/branches";
 import { motion, useReducedMotion } from "framer-motion";
 import { Activity, ArrowDownToLine, ArrowRight, BarChart3, ClipboardCheck, Clock3, CloudOff, HeartPulse, History, LayoutGrid, LockKeyhole, Menu, Package, RefreshCw, Settings2, ShieldCheck, ShoppingCart, Users, Wifi, X } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -116,6 +117,11 @@ export function Pharmacy() {
 function Login({ op }: { op: Operation }) {
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState("");
+  // El servidor siempre muestra FarmaWorld; la preferencia guardada se aplica tras hidratar.
+  const [branch, setBranch] = useState<BranchId>("farmaworld");
+  useEffect(() => { setBranch(currentBranch().id); }, []);
+  useEffect(() => { if (branch === currentBranch().id) document.title = branches[branch].brand.name; }, [branch]);
+  const brand = branches[branch].brand;
   const { register, handleSubmit, resetField, formState } = useForm<{ username: string; password: string }>();
   const submit = handleSubmit(async ({ username, password }) => {
     setError("");
@@ -124,11 +130,16 @@ function Login({ op }: { op: Operation }) {
   });
   return <main className="login-shell">
     <div className="login-left">
-      <Brand />
+      <Brand brand={brand} />
       <div className="login-card">
         <p className="eyebrow">ACCESO DEL PERSONAL</p>
         <h1>{offline ? "Acceso sin conexión" : "Iniciar sesión"}</h1>
         <p>{offline ? "Desbloquea un dispositivo que ya preparaste con internet." : "Ingresa para gestionar las ventas y el inventario de la farmacia."}</p>
+        <div className="branch-switch" role="radiogroup" aria-label="Farmacia">
+          {branchIds.map((id) => <button key={id} type="button" role="radio" aria-checked={branch === id}
+            className={branch === id ? "branch-active" : ""} disabled={formState.isSubmitting}
+            onClick={() => { selectBranch(id); setBranch(id); setError(""); }}>{branches[id].label}</button>)}
+        </div>
         {error && <Notice>{error}</Notice>}
         <form className="stack" onSubmit={submit}>
           <Field label="Nombre de usuario"><input autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="Tu nombre de usuario" required maxLength={32} {...register("username")} /></Field>
@@ -139,13 +150,13 @@ function Login({ op }: { op: Operation }) {
           {offline ? <Wifi size={17} /> : <CloudOff size={17} />}{offline ? "Volver al acceso con internet" : "Acceder sin conexión"}
         </button>
       </div>
-      <div className="login-foot">La Grita, Táchira <span>·</span> Acceso interno</div>
+      <div className="login-foot">{brand.location} <span>·</span> Acceso interno</div>
     </div>
     <aside className="login-side" aria-label="Sobre el sistema">
       <div className="grid-overlay" aria-hidden="true" />
       <div className="login-aside-inner">
         <div className="login-emblem"><HeartPulse size={46} strokeWidth={1.5} /></div>
-        <p className="eyebrow">{pharmacyBrand.name.toUpperCase()}</p>
+        <p className="eyebrow">{brand.name.toUpperCase()}</p>
         <h2>Ventas e inventario durante un apagón</h2>
         <p>Registra ventas y conserva tus comprobantes en un dispositivo preparado. Sincroniza al volver la conexión.</p>
         <div className="login-tags"><span><CloudOff size={16} /> Acceso sin conexión</span><span><ShieldCheck size={16} /> Control interno</span></div>

@@ -1,7 +1,7 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
-import { Check, CircleMinus, Plus, ScanLine, Search, ShoppingCart, Trash2, UserPlus, UserRound } from "lucide-react";
-import { amountInCurrency, currencies, currencyScale, decimal, displayDate, money, normalize, paymentValue, paymentsWithEstimatedChange, methodsForCurrency, type Currency, type Customer, type Payment, type Product, type QueuedSale, type Receipt } from "@/lib/domain";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, CircleMinus, Pause, Play, Plus, ScanLine, Search, ShoppingCart, Trash2, UserPlus, UserRound } from "lucide-react";
+import { amountInCurrency, currencies, currencyScale, decimal, displayDate, money, normalize, paymentValue, paymentsWithEstimatedChange, methodsForCurrency, type Currency, type Customer, type HeldSale, type Payment, type Product, type QueuedSale, type Receipt } from "@/lib/domain";
 import { expired } from "@/lib/vault";
 import { accessError, type Operation } from "@/lib/use-operation";
 import { Button } from "./ui/button";
@@ -35,6 +35,8 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
   const [customerError, setCustomerError] = useState("");
   const draft = useRef<QueuedSale | null>(null);
   const submitting = useRef(false);
+  // Factura retomada: conserva su identificador y su hora de inicio si se vuelve a pausar.
+  const resumed = useRef<{ id: string; created_at: string } | null>(null);
   const local = op.local;
   const needsShift = Boolean(local?.grant.shift_required && !local.grant.shift_id);
   const customerSearch = normalize(customerQuery.trim());
@@ -131,8 +133,10 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
       }
       const sale = draft.current;
       await op.queue(sale);
-      draft.current = null;
-      setCart({}); setDiscountInput("0"); setPayments([payment()]); setCustomer(null); setCustomerOpen(false); setCustomerCreate(false); setCustomerQuery(""); setCustomerError(""); setStaleConfirmed(false);
+      const finished = resumed.current;
+      resetForm();
+      // Una factura retomada y cobrada ya no queda en espera (puede haber quedado por un error previo).
+      if (finished && op.held.some((entry) => entry.id === finished.id)) await op.swapHeld(finished.id, null).catch(() => undefined);
       onReceipt(sale.receipt);
     } catch (error) {
       if (draft.current?.payload.grant_id !== local?.grant.id || accessError(error).includes("catálogo se actualizó")) draft.current = null;
@@ -141,6 +145,59 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
       setBusy(false);
       submitting.current = false;
     }
+  }
+
+  function resetForm() {
+    draft.current = null;
+    resumed.current = null;
+    setCart({}); setDiscountInput("0"); setPayments([payment()]); setCustomer(null); setCustomerOpen(false); setCustomerCreate(false); setCustomerQuery(""); setCustomerError(""); setStaleConfirmed(false);
+  }
+
+  function currentInvoice(): HeldSale | null {
+    if (!Object.keys(cart).length) return null;
+    const now = new Date(op.wallClock()).toISOString();
+    return { id: resumed.current?.id ?? crypto.randomUUID(), created_at: resumed.current?.created_at ?? now, paused_at: now,
+      cart, discount: discountInput, payments, customer, total: total.toFixed(2), lines: Object.keys(cart).length };
+  }
+
+  // Si se sale del punto de venta con productos en el carrito, la factura queda en espera.
+  const leaving = useRef({ op, currentInvoice });
+  leaving.current = { op, currentInvoice };
+  useEffect(() => () => {
+    const invoice = submitting.current ? null : leaving.current.currentInvoice();
+    if (invoice) void leaving.current.op.swapHeld(null, invoice).catch(() => undefined);
+  }, []);
+
+  async function pause() {
+    const invoice = currentInvoice();
+    if (!invoice || busy || submitting.current) return;
+    setError(""); setBusy(true);
+    try { await op.swapHeld(null, invoice); resetForm(); }
+    catch (error) { setError(accessError(error)); }
+    finally { setBusy(false); }
+  }
+
+  // Al retomar, la venta en curso (si tiene productos) pasa a espera en la misma operación.
+  async function resume(entry: HeldSale) {
+    if (busy || submitting.current) return;
+    setError(""); setBusy(true);
+    try {
+      const taken = await op.swapHeld(entry.id, currentInvoice());
+      if (!taken) return;
+      resetForm();
+      resumed.current = { id: taken.id, created_at: taken.created_at };
+      setCart(taken.cart); setDiscountInput(taken.discount || "0");
+      setPayments(taken.payments.length ? taken.payments : [payment()]); setCustomer(taken.customer);
+    } catch (error) { setError(accessError(error)); }
+    finally { setBusy(false); }
+  }
+
+  async function discard(entry: HeldSale) {
+    if (busy || !window.confirm("¿Descartar la factura en espera de " + (entry.customer?.name ?? "cliente sin identificar") + "? No se registra ninguna venta.")) return;
+    setError(""); setBusy(true);
+    try { await op.swapHeld(entry.id, null); }
+    catch (error) { setError(accessError(error)); }
+    finally { setBusy(false); }
   }
 
   function chooseCustomer(selected: Customer | null) {
@@ -157,6 +214,21 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
     {needsShift && <Notice>Inicia tu turno antes de registrar ventas. <Button variant="outline" onClick={onOpenRegisters}>Ir a Cierres diarios</Button></Notice>}
     {localExpired && <Notice>La autorización de este dispositivo venció. Renueva el acceso con conexión.</Notice>}
     {error && <Notice>{error}</Notice>}
+    {op.held.length > 0 && <section className="card held-sales" aria-label="Facturas en espera">
+      <div className="section-title"><div><h2>Facturas en espera ({op.held.length})</h2>
+        <p>Retoma una factura para terminar de cobrarla. Si tienes una venta en curso, pasa a espera automáticamente.</p></div><Pause size={21} /></div>
+      <div className="held-list">
+        {[...op.held].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((entry) => <article className="held-item" key={entry.id}>
+          <header><strong>{entry.customer?.name ?? "Cliente sin identificar"}</strong><span>{money(entry.total)}</span></header>
+          <small>{entry.lines} {entry.lines === 1 ? "producto" : "productos"} · en espera desde {displayDate(entry.paused_at)}</small>
+          <div className="held-actions">
+            <Button variant="outline" disabled={busy} onClick={() => void resume(entry)}><Play size={16} /> Retomar</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => void discard(entry)}><Trash2 size={16} /> Descartar</Button>
+          </div>
+        </article>)}
+      </div>
+      {!local && <p className="muted">Prepara o desbloquea el dispositivo para conservar las facturas en espera si se cierra la app.</p>}
+    </section>}
     <div className="checkout">
       <section className="card product-browser">
         <div className="section-title"><div><h2>Buscar medicamentos</h2><p>Nombre, código interno, principio activo o código de barras.</p></div><ScanLine size={22} /></div>
@@ -178,7 +250,7 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
         {shown.length > visibleCount && <div className="stack"><p className="muted">Se muestran {visibleCount} de {shown.length} productos. Puedes buscar por nombre o mostrar más.</p><Button variant="outline" onClick={() => setVisibleCount((n) => n + 50)}>Mostrar más productos</Button></div>}
       </section>
       <section className="card cart">
-        <div className="section-title"><div><h2>Venta actual</h2><p>{lines.length} productos distintos</p></div><ShoppingCart size={22} /></div>
+        <div className="section-title"><div><h2>{resumed.current ? "Factura retomada" : "Venta actual"}</h2><p>{lines.length} productos distintos</p></div><ShoppingCart size={22} /></div>
         {!lines.length && <Empty>Agrega un medicamento para empezar.</Empty>}
         {lines.map((p) => <div className="cart-line" key={p.id}>
           <div><strong>{p.name}</strong><small>{cartPrice(String(p.price))} por unidad</small></div>
@@ -190,7 +262,10 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
           <strong>{cartPrice(new decimal(p.price).times(p.quantity).toFixed(2))}</strong>
         </div>)}
         {invalidCart && <Notice>El catálogo cambió. Revisa los productos y cantidades o vacía el carrito.</Notice>}
-        {!!Object.keys(cart).length && <Button variant="ghost" disabled={busy} onClick={() => { draft.current = null; setCart({}); }}>Vaciar carrito</Button>}
+        {!!Object.keys(cart).length && <div className="cart-actions">
+          <Button variant="outline" disabled={busy} onClick={() => void pause()} title="Guarda esta factura sin cobrarla para atender a otro cliente"><Pause size={16} /> Pausar factura</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => { draft.current = null; setCart({}); }}>Vaciar carrito</Button>
+        </div>}
         {op.profile?.role === "admin" && lines.length > 0 && <Field label="Descuento autorizado en USD"><input value={discountInput} disabled={busy} inputMode="decimal" onChange={(e) => {
           draft.current = null; setDiscountInput(e.target.value.replace(",", "."));
         }} /></Field>}

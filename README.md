@@ -1,143 +1,160 @@
-# Farmacia La Grita
+# Control operativo de farmacias: FarmaWorld y Farmacia La Grita
 
-Sistema web de contingencia para el registro de ventas, cobros e inventario durante apagones. La operación fiscal se realiza en el sistema de la farmacia. Los comprobantes emitidos aquí son documentos internos de control.
+Sistema web de contingencia para registrar ventas, cobros, clientes y cierres de caja, incluso durante apagones o sin internet. La facturación fiscal se sigue haciendo en el sistema fiscal de cada farmacia: los comprobantes que emite esta app son documentos internos de control.
 
-## Configuración desde el navegador
+La misma app atiende a dos farmacias de la misma propietaria:
 
-1. Crea un proyecto de Supabase. En **SQL Editor**, ejecuta por orden los archivos de [supabase/migrations](supabase/migrations). Se aplican una sola vez, en un proyecto dedicado a esta farmacia. Conserva el historial de las migraciones.
-2. En **Authentication**, deshabilita el registro público y el alta anónima. Crea un usuario desde **Users** con la confirmación de correo marcada. Usa un alias del tipo `administrador@tu-dominio-de-acceso` y una contraseña privada. La interfaz muestra y acepta solo `administrador`.
-3. Copia el UUID de esa cuenta y crea su perfil en **SQL Editor**. Repite el proceso para cada cajero usando el rol `cashier`.
+| Farmacia | Esquema en Supabase | Usuarios de acceso |
+| --- | --- | --- |
+| **FarmaWorld San Gerardo C.A.** | `public` | `usuario@SUPABASE_LOGIN_DOMAIN` |
+| **Farmacia La Grita** | `lagrita` | `usuario@SUPABASE_LOGIN_DOMAIN_LAGRITA` (por defecto `usuario@lagrita.<SUPABASE_LOGIN_DOMAIN>`) |
+
+En la pantalla de acceso, un selector elige la farmacia antes de ingresar. Las dos comparten el enlace, la app y el proyecto de Supabase, pero cada una tiene sus propios productos, precios, tasas, clientes, ventas, turnos, cierres, configuración y cuentas de caja y de administración. Una cuenta de una farmacia no puede ingresar ni consultar datos de la otra. En cada dispositivo, la sesión y los datos sin conexión de cada farmacia se guardan por separado.
+
+## Funciones
+
+- **Punto de venta** con cobros en USD, Bs. (VES) y pesos (COP), pagos mixtos y cálculo del cambio en la moneda de cada pago.
+- **Facturas en espera**: permite pausar una factura sin cobrarla (por ejemplo, si el cliente quiere agregar algo o el punto de venta no responde), atender a otro cliente y retomarla después.
+- **Funcionamiento sin conexión**: la app se instala en el dispositivo. El catálogo, la tasa, las ventas pendientes y las facturas en espera quedan cifrados en el navegador y se sincronizan al volver la red.
+- **Catálogo con precio por costo**: el precio de venta se calcula desde el costo y un porcentaje de ganancia general. Las existencias no se controlan.
+- **Turnos y cierres diarios** de las cajas 1, 2 y 3 y de Administración, con PDF por turno y consolidado.
+- **Historial de ventas** con anulaciones autorizadas por administración, **pendientes fiscales**, **reportes** y **clientes**.
+
+Tecnología: Next.js 16 y React 19 con TypeScript; Supabase (PostgreSQL, Auth y RLS) con la lógica de negocio en funciones SQL; IndexedDB cifrado con AES-GCM; despliegue en Netlify.
+
+## Facturas en espera
+
+1. Con productos en la venta actual, pulsa **Pausar factura**. La venta queda en **Facturas en espera** con su cliente, productos, descuento y pagos anotados, y el carrito se vacía para atender a otro cliente.
+2. Pulsa **Retomar** para continuar una factura. Si en ese momento hay otra venta en curso, esta pasa a espera automáticamente, así que no se pierde ninguna.
+3. **Descartar** elimina la factura en espera sin registrar ninguna venta.
+
+Una factura en espera no es una venta: no se envía al servidor, no aparece en el historial ni en los cierres y no reserva productos. Al retomarla se aplican los precios vigentes del catálogo. Si sales del punto de venta con productos en el carrito, la venta pasa a espera. Se guardan hasta 20 por usuario, cifradas en el dispositivo preparado, y siguen disponibles si se cierra la app. En un dispositivo sin preparar solo duran mientras la app esté abierta. Son de cada cajera y de cada equipo: no se comparten entre dispositivos.
+
+## Instalación de FarmaWorld (esquema `public`)
+
+1. En **SQL Editor** de Supabase, ejecuta por orden los archivos de [supabase/migrations](supabase/migrations), una sola vez cada uno.
+2. En **Authentication**, deshabilita el registro público y el acceso anónimo. Crea los usuarios desde **Users** con el correo confirmado, usando alias del tipo `administrador@tu-dominio-de-acceso`. En la app se escribe solo `administrador`.
+3. Crea el perfil de cada cuenta en **SQL Editor** (rol `admin` o `cashier`):
 
    ```sql
    insert into public.profiles (id, username, role)
    values ('UUID_COPIADO_DE_AUTH', 'administrador', 'admin');
    ```
 
-4. En Vercel, crea un proyecto e importa `FARMACIALAGRITA`. Usa `main` como rama de producción, Next.js como framework, Node.js 24, raíz del repositorio y comando de build predeterminado (`npm run build`). Agrega las siguientes variables al entorno de producción y despliega.
+4. Para las cajas, crea `cajera1`, `cajera2` y `cajera3` en Auth, escribe el dominio en [supabase/configurar_cajas.sql](supabase/configurar_cajas.sql) y ejecútalo.
 
-   | Variable | Valor |
-   | --- | --- |
-   | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto de Supabase |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable del proyecto |
-   | `SUPABASE_LOGIN_DOMAIN` | Parte posterior al signo @ de los alias de Auth, sin incluir el signo @ |
+## Habilitar Farmacia La Grita (esquema `lagrita`)
 
-5. Abre la URL HTTPS de producción, ingresa con el primer usuario administrador y configura las tasas y los productos con datos de prueba. Si cambias las variables públicas después del build, vuelve a desplegar.
+FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos en los esquemas `lagrita` y `lagrita_private`.
 
-El alta y la recuperación de credenciales se gestionan desde Supabase. En la aplicación, los administradores pueden cambiar el rol o desactivar perfiles registrados. Este proyecto requiere únicamente la clave publicable para conectarse a Supabase.
+1. Publica primero esta versión de la app. Mientras La Grita no esté habilitada, la app muestra «Farmacia La Grita aún no está habilitada en el servidor» al intentar ingresar.
+2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de La Grita, equivalentes a las migraciones 001 a 014, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
+3. En **Project Settings → Data API → Exposed schemas**, agrega `lagrita` y guarda.
+4. Elige el dominio de acceso de La Grita. Por defecto es `lagrita.` seguido de `SUPABASE_LOGIN_DOMAIN` (por ejemplo, `lagrita.tu-dominio-de-acceso`). Para usar otro, define `SUPABASE_LOGIN_DOMAIN_LAGRITA` en Netlify (Builds y Functions) y vuelve a desplegar.
+5. En **Authentication → Users**, crea las cuentas de La Grita con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Por ejemplo, `administrador@lagrita.tu-dominio-de-acceso` y `cajera1@…` a `cajera3@…`.
+6. Crea el perfil del administrador en el esquema de La Grita:
+
+   ```sql
+   insert into lagrita.profiles (id, username, role)
+   values ('UUID_COPIADO_DE_AUTH', 'administrador', 'admin');
+   ```
+
+7. Escribe el dominio en [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) y ejecútalo para vincular las cajas 1, 2 y 3.
+8. Ingresa como administrador de La Grita y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego carga el inventario de La Grita (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld.
+9. Cada cajera elige **Farmacia La Grita** en el acceso, inicia su turno y prepara su dispositivo, igual que en FarmaWorld.
+
+El logo de La Grita (`public/lagrita-logo.jpeg`) es provisional. Reemplázalo por el logo real en JPEG con la misma proporción (1280 × 539) y escribe su RIF en `src/lib/branches.ts`. Mientras el RIF esté vacío, los comprobantes y PDF no lo muestran.
+
+### Migraciones nuevas
+
+Toda migración futura debe aplicarse a las dos farmacias. Después de agregar un archivo en `supabase/migrations`:
+
+```bash
+node scripts/sucursal-sql.mjs                                          # regenera supabase/sucursales/*.sql para instalaciones nuevas
+node scripts/sucursal-sql.mjs lagrita supabase/migrations/ARCHIVO.sql  # imprime la versión de esa migración para La Grita
+```
+
+Ejecuta en Supabase la migración original (FarmaWorld) y su versión traducida (La Grita). `npm test` falla si los archivos de `supabase/sucursales` no están al día.
+
+## Despliegue en Netlify
+
+El repositorio incluye `netlify.toml` y `.nvmrc` (Node 24, adaptador de Next.js). Rama `main`, comando `npm run build`, directorio de publicación `.next`. No uses un despliegue estático: el acceso usa la función `/api/login`.
+
+| Variable | Valor |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto de Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable del proyecto |
+| `SUPABASE_LOGIN_DOMAIN` | Dominio de acceso de FarmaWorld, sin @ |
+| `SUPABASE_LOGIN_DOMAIN_LAGRITA` | Opcional. Dominio de acceso de La Grita, sin @ |
+
+Habilita las variables para Builds y Functions y vuelve a desplegar después de cambiarlas. La app necesita solo la clave publicable: no publiques contraseñas ni la clave `service_role`. La insignia «Powered by Netlify» se desactivó desde **Project configuration → General**.
 
 ## Operación durante un apagón
 
-- Inicia sesión con internet desde el teléfono o la tableta. En **Preparar dispositivo**, registra una frase privada de al menos 12 caracteres, distinta de la contraseña de usuario. Comprueba que el menú muestre **Dispositivo preparado** antes de cortar la red.
-- Usa la opción **Instalar** cuando el navegador la ofrezca. En iPhone o iPad, abre Safari y usa **Compartir → Añadir a pantalla de inicio**. Si el sistema abre el acceso instalado en un contexto de almacenamiento distinto, prepara ese acceso con internet también.
-- Durante el apagón, abre el acceso preparado. Si la sesión se cerró, elige **Acceder sin conexión** y usa tu nombre de usuario y la clave local. El catálogo, la última tasa y la cola de ventas están cifrados en IndexedDB con AES-GCM y una clave derivada de la frase. El dispositivo se bloquea tras 15 minutos de inactividad. La autorización tiene una vigencia configurable de 1 a 72 horas.
-- Al volver la red, una sesión autenticada sincroniza en segundo plano mientras la app esté abierta. Si ingresaste con la clave local después de cerrar el navegador, elige **Reconectar** e introduce tu contraseña de usuario. Revisa los errores que se muestran en pantalla.
-- Conserva la aplicación instalada y los datos del navegador mientras haya operaciones pendientes. Borrar datos, perder el dispositivo o usar una sesión privada puede impedir recuperar las ventas locales. El administrador debe conciliar cualquier operación pendiente de una cuenta antes de desactivarla.
-- Dos dispositivos pueden vender el último producto mientras están desconectados. Al sincronizar, ambas operaciones se conservan y se muestra el saldo negativo para conciliación. El administrador registra el ajuste con un motivo. El acceso offline usa la autorización previamente concedida hasta su vencimiento y el servidor comprueba nuevamente el perfil al sincronizar.
-- En **Pendientes fiscales**, registra la fecha y la referencia del documento del sistema fiscal una vez emitido. En **Reportes**, selecciona el período del apagón y descarga el resumen. Los informes muestran cobros netos por moneda, con el total de venta en USD de referencia.
-- Para impresión térmica, selecciona 58 mm u 80 mm en el comprobante y configura el ancho de papel en el diálogo de tu impresora.
+- Con internet, inicia sesión en el teléfono, tableta o computadora y pulsa **Preparar dispositivo**. Registra una clave local de al menos 12 caracteres, distinta de la contraseña de usuario. Comprueba que el menú muestre **Dispositivo preparado** antes de cortar la red.
+- Instala la app cuando el navegador lo ofrezca. En iPhone o iPad, usa Safari y **Compartir → Añadir a pantalla de inicio**. Si el acceso instalado usa otro almacenamiento, prepáralo también con internet.
+- Sin red, abre la app, elige la farmacia y pulsa **Acceder sin conexión** con tu usuario y la clave local. La clave desbloquea el dispositivo una vez por sesión; el botón **Bloquear sesión** lo cierra manualmente. La autorización sin conexión vence según la configuración (de 1 a 72 horas).
+- Al volver la red, una sesión autenticada sincroniza en segundo plano. Si ingresaste con la clave local, pulsa **Reconectar** e introduce tu contraseña. Revisa los errores que muestre la pantalla.
+- Conserva la app y los datos del navegador mientras haya ventas pendientes. Borrar los datos, perder el dispositivo o usar una ventana privada puede impedir recuperar las ventas locales. Administración debe conciliar las operaciones pendientes de una cuenta antes de desactivarla.
+- Una venta hecha en un equipo sin conexión no es visible para los demás hasta que ese equipo sincroniza. Sincroniza todos los equipos de la caja antes de cerrar un turno.
+- En **Pendientes fiscales**, registra la fecha y la referencia del documento fiscal una vez emitido. En **Reportes**, elige el período y descarga el resumen. Los cobros se muestran netos por moneda, con el total de referencia en USD.
+- Para impresión térmica, elige 58 mm u 80 mm en el comprobante y ajusta el ancho de papel en la impresora.
+
+## Turnos y cierres diarios
+
+- Las cuentas `cajera1`, `cajera2` y `cajera3` están vinculadas a las cajas 1, 2 y 3. La caja lógica 4 es **Administración**.
+- En **Cierres diarios**, cada usuario pulsa **Iniciar turno** con conexión y prepara o actualiza su dispositivo. Al terminar, sincroniza las ventas y pulsa **Cerrar turno**. Se pueden abrir varios turnos al día. Un turno nocturno continúa hasta cerrarlo y su fecha de reporte es la de apertura (hora de Venezuela).
+- Cada turno tiene su PDF. Administración descarga un consolidado de los turnos cerrados de las tres cajas y de Administración, sin repetir ventas, y ve todos los turnos; cada cajera ve solo los suyos.
+- Los cobros se suman netos (recibido menos cambio) por moneda y método. Los equivalentes usan la tasa registrada en cada venta.
+- Si una venta se sincroniza o se anula después del cierre, el cierre avisa que hay cambios. Su responsable emite una nueva versión del PDF sin perder la anterior.
+- El servidor impide cerrar un turno o abrir uno nuevo mientras haya pendientes conocidos sin resolver, e identifica los equipos que los comunicaron.
+- Los cierres anteriores a los turnos siguen en **Consultar cierres diarios anteriores al cambio**.
+
+## Anulaciones
+
+En **Historial de ventas → Anular factura**, la app verifica primero el estado en el servidor y pide un motivo. Si la sesión es de una cajera, pide la autorización puntual de administración sin cerrar la sesión de la cajera. Hace falta conexión. La venta anulada queda en el historial con su motivo, no se cuenta como venta y el PDF la identifica. No existe borrado físico de comprobantes. Las operaciones ya trasladadas al sistema fiscal siguen el procedimiento fiscal.
+
+## Catálogo y precios
+
+- El sistema **no controla existencias** (migración 008): las ventas no descuentan stock ni crean movimientos, y el catálogo no muestra cantidades. Las cantidades vendidas sí figuran en comprobantes y reportes.
+- En **Configuración**, el **Porcentaje de ganancia (%)** (25 por defecto) define el precio: `precio = redondear(costo × (1 + porcentaje / 100), 2)`. Por ejemplo, un costo de USD 10 al 25 % da USD 12,50, que equivale a un margen del 20 % sobre la venta.
+- Administración edita el **Nombre** y el **Precio de costo USD** de cada producto. Los códigos nuevos se generan automáticamente. Al cambiar el porcentaje se recalculan los productos con costo registrado; los que no tienen costo conservan su precio.
+- Los costos son privados: solo los ve administración. Las cajeras reciben el precio de venta.
+- Los productos activos sin precio aparecen como **Pendiente de precio** y no se pueden cobrar. El punto de venta muestra 50 resultados a la vez, con búsqueda por nombre o código.
+- Los dispositivos sin conexión conservan los precios autorizados hasta sincronizar. La sincronización renueva el catálogo cuando cambian los precios.
 
 ## Importación de inventario
 
-Admite CSV, XLS y XLSX. Usa la primera fila para encabezados y la primera hoja de Excel. Cada archivo admite hasta 1.000 filas y 3 MB. Conserva los códigos con ceros iniciales como texto en Excel. Asigna las columnas a código interno, nombre y precio en USD. Usa punto o coma decimal sin separador de miles y fechas AAAA-MM-DD.
+Desde **Inventario**, administración puede importar archivos CSV, XLS o XLSX de hasta 1.000 filas y 3 MB. La primera fila son los encabezados y en Excel se lee la primera hoja. Asigna las columnas de código interno, nombre y precio en USD. Usa punto o coma decimal sin separador de miles y fechas AAAA-MM-DD. En Excel, guarda los códigos con ceros iniciales como texto. El asistente identifica cada producto por su código, señala conflictos de código o de código de barras y muestra las diferencias antes de aplicar cambios. Las cantidades de los archivos se ignoran.
 
-El asistente identifica por código interno, señala conflictos de código o código de barras y muestra las diferencias antes de aplicar cambios. Una importación da de alta las existencias iniciales. Para productos existentes, revisa las diferencias de cantidad y registra cualquier cambio mediante un movimiento auditado. El inventario del piloto registra un lote y un vencimiento por ficha de producto. Usa códigos distintos si necesitas fichas independientes por lote.
+Cada farmacia importa su propio catálogo, ingresando con su cuenta de administración. Para cargas grandes también se puede preparar un script SQL contra el esquema de la farmacia (`lagrita.products` para La Grita).
 
-## Validación y piloto
+## Validación
 
 - `npm ci` instala las versiones del archivo de bloqueo.
-- `npm run typecheck` valida TypeScript y `npm run build` genera la versión de producción y la precaché offline.
-- `npm test` comprueba cálculos decimales y migraciones, permisos, importación idempotente, ventas, conciliación y estados fiscales sobre PostgreSQL en PGlite.
-- `npx playwright install chromium` y `npm run test:e2e` ejecutan el flujo offline de la PWA en Chromium con un backend simulado. El entorno de prueba usa credenciales ficticias.
-- Antes del piloto, repite el recorrido en Vercel con el proyecto real de Supabase, dos cuentas, dos dispositivos, datos ficticios y la impresora que se utilizará. Verifica en particular el reinicio offline, las ventas concurrentes con el mismo stock, los permisos, el traslado fiscal y la recuperación de operaciones pendientes.
+- `npm run typecheck` valida TypeScript; `npm run build` genera la versión de producción y la precaché sin conexión.
+- `npm test` comprueba en PostgreSQL (PGlite) los cálculos decimales, migraciones, permisos, importación, ventas, turnos, anulaciones y el aislamiento entre FarmaWorld y La Grita.
+- `npx playwright install chromium` y `npm run test:e2e` (o `CHROMIUM_PATH=/ruta/chromium npm run test:e2e`) ejecutan en Chromium, con un backend simulado y credenciales ficticias, el flujo sin conexión, el selector de farmacia y las facturas en espera.
+- Antes de usar La Grita en producción, recorre el flujo en la dirección de Netlify con dos cuentas, dos dispositivos y datos de prueba: acceso por farmacia, preparación sin conexión, ventas, facturas en espera, cierres e impresión.
 
-### Actualizar una instalación existente
+### Limpieza después de pruebas
 
-Si ya aplicaste las tres primeras migraciones, ejecuta solo [202611080004_fiscal_lock_order.sql](supabase/migrations/202611080004_fiscal_lock_order.sql) en Supabase. Corrige el orden de bloqueos al anular una venta al mismo tiempo que se ajusta el inventario.
+[supabase/limpieza_preentrega.sql](supabase/limpieza_preentrega.sql) se ejecuta a mano en SQL Editor y actúa sobre FarmaWorld (`public`). En modo `SIMULAR` solo muestra los conteos. El modo de borrado vacía todo el historial operativo, así que úsalo solo si todos esos registros son ficticios. Conserva cuentas, perfiles, configuración y métodos de pago. Después, borra los datos locales del sitio en los dispositivos de prueba y vuelve a prepararlos.
 
-### Limpieza después de las pruebas
+## Historial de migraciones
 
-El archivo [limpieza_preentrega.sql](supabase/limpieza_preentrega.sql) se ejecuta manualmente en el SQL Editor. En modo `SIMULAR` solo muestra los conteos. El modo de borrado vacía el historial operativo completo y se usa únicamente si todos esos registros son ficticios. Conserva las cuentas, los perfiles, la configuración y los métodos de pago. Cierra las cajas, revisa que las colas de prueba se hayan sincronizado y exporta cualquier dato que quieras conservar antes de usarlo. Después, borra los datos locales del sitio en los dispositivos usados para pruebas, vuelve a prepararlos con internet y configura las tasas vigentes.
+| Migración | Cambio |
+| --- | --- |
+| 001–004 | Base: productos, ventas, administración, estados fiscales y orden de bloqueos al anular |
+| 005 | Productos pendientes de precio |
+| 006 | Cajas 1, 2 y 3 y cierres diarios |
+| 007 | Turnos por caja, con PDF por turno y consolidado |
+| 008 | Catálogo sin control de existencias (las cantidades anteriores se guardan en `private.stock_before_catalog_mode`) |
+| 009 | Precio desde costo neto y ganancia sobre costo |
+| 010 | Inventario simple y porcentaje de ganancia general |
+| 011 | Catálogo completo y turnos de Administración (caja 4) |
+| 012 | Cobros, cambio y cierres por moneda y método |
+| 013 | Panel por turno completo |
+| 014 | Pendientes compartidos entre equipos, anulaciones autorizadas y sesión local sin bloqueo por inactividad. Aplicada en producción el 19 de noviembre de 2026 |
 
-
-## Tres cajas y cierres diarios
-
-1. En una base de prueba, aplica las migraciones en orden hasta `202611110007_turnos.sql`.
-2. En **Authentication → Users**, crea `cajera1`, `cajera2` y `cajera3` con el mismo dominio de acceso que usa FarmaWorld. Confirma los correos desde el panel y asigna una contraseña distinta a cada cuenta.
-3. Escribe el dominio en `supabase/configurar_cajas.sql` y ejecútalo desde SQL Editor. El script vincula las cuentas a las cajas 1, 2 y 3. Cada cajera entra con su nombre de usuario y prepara su propio equipo para vender sin conexión.
-4. En **Cierres diarios**, cada cajera pulsa **Iniciar turno** con conexión y prepara o actualiza su dispositivo. Al terminar, sincroniza las ventas y pulsa **Cerrar turno**. Puede abrir otro turno el mismo día. El turno continúa después de medianoche hasta cerrarlo; su fecha de reporte es la de apertura en Venezuela. Cada turno tiene PDF propio y administración descarga un consolidado de los turnos cerrados de las tres cajas, sin repetir ventas. El dashboard conserva las ventas por fecha calendario.
-5. El resumen por caja agrupa las ventas sincronizadas a partir de la asignación. Los equivalentes usan la tasa registrada en cada venta. Los cobros netos se muestran por moneda y método. Las ventas tardías y anulaciones posteriores aparecen como cambios pendientes de incorporar. La cajera puede emitir una nueva versión del cierre sin perder la anterior.
-
-Para producción, aplica primero la migración durante la ventana acordada, vincula las tres cuentas y publica la versión de la app después de comprobar que el servidor responde. Si usas Vercel Preview, configura allí las variables de una base de prueba.
-
-## Activar turnos en una farmacia que ya está trabajando
-
-Publica esta versión; sin 007 la app conserva los cierres anteriores. Antes de aplicar **solo** `supabase/migrations/202611110007_turnos.sql`, sincroniza todos los equipos y termina la jornada anterior. El SQL agrega tablas, columnas y funciones de turnos: no actualiza ni elimina productos, precios, existencias, clientes ni ventas. No ejecutes de nuevo las migraciones antiguas ni el script de limpieza.
-
-Después de ejecutar 007, recarga la aplicación en cada equipo, abre **Cierres diarios**, inicia el turno de su cajera y actualiza/prepara el dispositivo. Abrir, cerrar y consultar cierres requiere conexión. Un dispositivo previamente preparado permite vender sin red dentro de su turno y de la vigencia de su autorización. Antes de cerrar, sincroniza todos los equipos de esa caja. Las ventas tardías anteriores al cierre conservan su turno y señalan una actualización pendiente; las ventas registradas después del fin con una autorización vieja quedan pendientes de revisión y no se asignan a otro turno.
-
-El historial anterior permanece en **Consultar cierres diarios anteriores al cambio**. Los turnos nuevos se consultan por fecha de apertura; un turno 22:00–06:00 pertenece al día en que abrió. El consolidado incluye la última versión guardada de cada turno cerrado y advierte si hay turnos abiertos o cambios pendientes.
-
-Los indicadores administrativos de inventario suman las unidades con saldo positivo de todo el catálogo, incluidos productos inactivos. El valor en USD usa el precio de venta vigente y excluye las unidades sin precio, que se muestran como pendientes de valorar. Los saldos negativos se señalan para conciliación. Los filtros y la paginación no cambian estos totales. Editar y ajustar se abren debajo del producto; guardar requiere conexión y permiso de administrador.
-
-## Netlify y el catálogo sin stock (008)
-
-El repositorio incluye `netlify.toml` y `.nvmrc` para desplegar la misma app con Node 24 y el adaptador automático de Next.js en Netlify. Importa `samerbilalsangronis-netizen/FARMACIALAGRITA`, rama `main`, directorio base vacío, comando `npm run build`, directorio de publicación `.next`. No uses un despliegue de archivos estáticos: el inicio de sesión utiliza `/api/login` y necesita el adaptador de Next.js.
-
-En las variables del proyecto de Netlify copia EXACTAMENTE los valores actuales de Vercel para `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_LOGIN_DOMAIN`. Habilita su uso durante Builds y Functions. No crees otra base de datos ni otras cuentas; no publiques contraseñas ni una clave `service_role`. Tras cambiar variables vuelve a desplegar.
-
-Una vez publicada esta versión, ejecuta UNA VEZ `supabase/migrations/202611140008_catalogo_sin_stock.sql` en SQL Editor de la misma base. No repitas las migraciones anteriores. El script conserva productos, precios, clientes, usuarios, ventas y cierres; guarda las cantidades anteriores en `private.stock_before_catalog_mode`, pone stock y mínimo en cero y desactiva el control. Las ventas y anulaciones siguientes no modifican existencias ni crean movimientos de stock. Las cantidades vendidas siguen figurando en comprobantes y reportes. Los productos activos necesitan un precio para venderse. El nuevo catálogo no muestra stock, ajustes ni valoración monetaria de existencias. Los CSV omiten cantidades y las importaciones las ignoran. Admin conserva la edición de precios.
-
-Antes de eliminar Vercel verifica en la dirección nueva: acceso administrador y cajeras, catálogo y precios de Supabase, carga de logo/PDF y preparación del dispositivo. Prueba offline solo después de preparar la app en el nuevo dominio. Los datos locales de un dominio no se transfieren al otro: sincroniza cualquier venta/cliente pendiente desde Vercel si existiera; nunca borres datos locales para corregir una migración. Cuando la base aún no tiene ventas, basta comprobar que los productos y precios coinciden.
-
-Tras validar Netlify y repartir el nuevo enlace, elimina únicamente el proyecto `farmacia-la-grita` de Vercel desde su configuración general. Esta acción retira la dirección `farmacia-la-grita.vercel.app`; conserva GitHub y el proyecto independiente de Supabase. Los accesos directos anteriores deben reemplazarse por la dirección de Netlify. La eliminación de Vercel queda pendiente hasta confirmar que Netlify está funcionando.
-
-## Costo neto y ganancia sobre costo (009)
-
-La migración `202611140009_costos_ganancia.sql` no cambia precios existentes. Agrega la configuración privada de costos y permite activarla por producto desde **Inventario → Editar → Calcular precio desde costo y ganancia**. Introduce **Costo neto USD** y **Ganancia sobre costo (%)**; el precio de venta es `redondear(costo × (1 + porcentaje/100), 2)`. Ejemplo: USD 10 y 25 % dan USD 12,50. Es un recargo sobre costo; el margen sobre el precio de venta en ese ejemplo es 20 %.
-
-Los productos anteriores conservan su precio manual hasta guardar costos. Se puede volver a precio manual desmarcando el cálculo. El administrador ve costo y porcentaje en inventario; las cajeras reciben solo el precio de venta. Los costos se guardan en una tabla privada con RLS y sin permisos para clientes anónimos o autenticados. El servidor recalcula el precio y conserva el historial de precios para las ventas pendientes offline. La sincronización renueva el catálogo cuando cambian los precios. Un dispositivo sin conexión conserva su autorización y precios hasta sincronizar.
-
-La marca **Powered by Netlify** se desactivó para este proyecto desde **Project configuration → General → Powered by Netlify badge**; no se oculta mediante CSS ni requiere pagar un plan.
-
-## Inventario simple y ganancia general (010)
-
-Aplica `202611140010_inventario_simple.sql` antes de usar la nueva edición. Configuración incluye **Porcentaje de ganancia (%)**, inicialmente 25. El administrador edita solo **Nombre**, **Precio de costo USD** y consulta **Precio de venta USD**, calculado con redondeo de dos decimales. Los códigos nuevos se generan automáticamente. El servidor aplica el porcentaje vigente e impide guardar un formulario que todavía tenga un porcentaje anterior.
-
-Cambiar el porcentaje recalcula en una transacción los productos con costo registrado; los productos antiguos sin costo conservan su precio de venta. No se interpreta un precio de venta anterior como costo. Al guardar un costo, el producto pasa al porcentaje general. Los costos siguen siendo privados para el administrador. Los dispositivos sin conexión conservan sus precios autorizados hasta sincronizar.
-
-La migración activa todos los productos existentes sin modificar sus precios ni existencias. Los activos sin precio continúan pendientes de precio y no se pueden cobrar hasta configurar uno. La interfaz oculta los metadatos retirados del formulario; su información histórica permanece en la base y no se sobrescribe al editar el nombre o costo. La activación masiva queda registrada en auditoría. Los precios históricos y comprobantes se conservan.
-
-## Catálogo completo y turnos de administración (011)
-
-Ejecuta `202611140011_turno_administracion.sql`. El catálogo autorizado incluye productos activos sin precio; el punto de venta los muestra como **Pendiente de precio**, deshabilita su botón de añadir y sigue validando precios positivos en el servidor. La lista carga 50 resultados y permite **Mostrar más productos**, además de buscar por código o nombre. Esto también funciona con el catálogo preparado sin conexión.
-
-La caja lógica 4 se identifica como **Administración** y no cambia la asignación de caja1, caja2 o caja3. El administrador abre su turno desde **Cierres diarios**, prepara o sincroniza su dispositivo y puede vender en línea o sin conexión con esa autorización. Solo puede cerrar sus propios turnos; conserva la consulta de todos y el PDF consolidado incluye los turnos cerrados de Administración y de las tres cajas. Puede abrir varios turnos en un día y mantener un turno nocturno hasta su cierre. El dashboard muestra también Administración.
-
-Las ventas anteriores no se reasignan a turnos nuevos. Las ventas offline emitidas antes de la migración con una autorización antigua pueden sincronizarse; las nuevas ventas administrativas necesitan un turno abierto. Las ventas emitidas durante un turno pero sincronizadas tras el cierre permiten actualizar la versión del cierre, sin duplicar el turno. No se modifica inventario, precios ni comprobantes existentes.
-
-### Cobros y cierres por moneda (migración 012)
-
-Aplicar `supabase/migrations/202611160012_cambio_metodos_moneda.sql` antes de publicar esta versión. El punto de venta estima automáticamente el cambio en la moneda de cada pago y guarda el cobro neto (`recibido - cambio`). En pagos mixtos, aplica los pagos en el orden mostrado. Cada fila debe aportar un importe positivo; eliminar las filas sobrantes.
-
-Métodos admitidos: USD efectivo/Zelle; VES transferencia/pago móvil/punto de venta; COP efectivo/transferencia colombiana. Las autorizaciones anteriores conservan su validación original para sincronizar ventas pendientes. Actualizar y sincronizar los dispositivos con conexión para recibir la nueva autorización.
-
-Los cierres individuales, el consolidado PDF y las casillas de la fecha y del turno suman los pagos netos por su moneda original. El total USD de referencia se identifica por separado y no se convierte para presentar cobros en Bs. o COP. No se recalculan ni modifican ventas, precios, productos o cierres históricos.
-
-### Panel por turno completo (migración 013)
-
-Aplicar `202611160013_panel_por_turno.sql` antes de publicar. El panel consulta `register_overview`: muestra el turno abierto o, si no existe, el último turno cerrado de cada caja. Incluye todos los días del turno y muestra inicio/cierre. Un turno nuevo comienza con sus propios totales; los anteriores siguen disponibles en Cierres diarios por su fecha de apertura. Los cierres con sincronización posterior conservan su versión guardada y avisan que debe actualizarse para incorporar los movimientos nuevos.
-
-### Mejoras de operación de noviembre (014)
-
-Publicación autorizada por el propietario el 19 de noviembre de 2026. Migración 014 aplicada en Supabase con RLS en las tablas privadas y permisos directos revocados. La huella del inventario antes y después coincidió: 1806 productos, sin cambios.
-
-- La clave local abre la bóveda una vez por sesión. Se eliminó el bloqueo por 15 minutos de inactividad. Cambiar de módulo, registrar varias ventas, sincronizar, renovar autorización e iniciar otro turno conservan la bóveda desbloqueada. El botón **Bloquear sesión** sigue disponible. Cerrar o recargar la aplicación inicia otra sesión y exige desbloquearla; no se guarda la contraseña local en texto ni se cambia el cifrado de IndexedDB.
-- Solo administración ve **Total vendido** y **Cobros de hoy** en el inicio. Se mantienen las funciones operativas y los cierres propios de cada cajera.
-- **Historial de ventas → Anular factura** verifica primero el estado del servidor. La administradora indica un motivo; desde una sesión de cajera se pide autorización administrativa puntual sin sustituir la sesión activa. Debe haber conexión. El comprobante y el motivo quedan en el historial, las anuladas no se reenvían ni se cuentan como ventas, y el PDF identifica la operación anulada. Las operaciones trasladadas al sistema fiscal siguen su procedimiento anterior.
-- Los pendientes con error se comunican a una cola privada en Supabase, identificando el equipo. Administración los ve desde otros equipos; cada cajera solo ve los suyos. La anulación usa el mismo bloqueo por UUID que la confirmación, comprueba si la venta ya se guardó y deja una marca para rechazar envíos tardíos. No existe borrado físico de comprobantes.
-- El servidor impide cerrar un turno o abrir uno nuevo si tiene pendientes conocidos sin resolver. La pantalla identifica los equipos que los comunicaron. Una venta creada en un equipo completamente offline aún no puede ser conocida por los demás: sincronizar todos los equipos antes del cierre. El cierre avisa de esta limitación.
-- La validación de pagos informa la causa concreta (tasa, importe, cambio, decimales o método), sin modificar cobros históricos. La migración conserva la excepción puntual de recuperación si todavía está activa.
-
-Migración aplicada: `supabase/migrations/202611190014_pendientes_anulaciones.sql`. Actualizar/sincronizar los equipos preparados al recibir la nueva versión de la web. La migración agrega tablas privadas y funciones con autorización; no reescribe productos, precios, ventas ni cierres históricos. Los cierres afectados por una anulación posterior se actualizan por su responsable para generar la nueva versión del PDF.
-
-Validación: `npm run typecheck`, `npm test`, `CHROMIUM_PATH=/ruta/chromium npm run test:e2e`. Las pruebas usan PostgreSQL y servicios aislados; no generan ventas reales.
+Para La Grita, todas se aplican juntas con `supabase/sucursales/lagrita.sql`. Las facturas en espera no requieren migración: se guardan solo en el dispositivo.

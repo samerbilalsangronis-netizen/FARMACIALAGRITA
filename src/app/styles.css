@@ -37,6 +37,17 @@ button{font:inherit}
 .login-card>p:not(.eyebrow){color:var(--muted);line-height:1.55;font-size:15px;margin-bottom:10px}
 .login-card form .button{justify-content:space-between;padding-inline:15px;margin-top:4px}
 .login-card input{min-height:48px}
+.branch-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.branch-switch button{min-height:42px;border-radius:9px;font-weight:680;color:var(--muted);padding:6px 10px}
+.branch-switch button.branch-active{background:var(--white);color:var(--green-deep);box-shadow:0 1px 3px rgba(10,72,56,.18)}
+.branch-switch button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.held-sales{display:grid;gap:8px;margin-bottom:14px}
+.held-list{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.held-item{display:grid;gap:6px;border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:var(--white)}
+.held-item header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.held-item small{color:var(--muted)}
+.held-actions{display:flex;gap:6px;flex-wrap:wrap}
+.cart-actions{display:flex;gap:8px;flex-wrap:wrap}
 .access-toggle{justify-self:start;display:flex;align-items:center;gap:8px;color:var(--green-deep);padding:8px 0;font-weight:670}
 .login-foot{font-size:12px;color:var(--muted)}
 .login-foot span{margin:0 7px}

@@ -36,6 +36,13 @@ export type Receipt = {
   local?: "pending" | "error"; error?: string;
 };
 export type QueuedSale = { payload: SalePayload; receipt: Receipt };
+// Factura en espera: borrador local que todavía no es una venta ni se envía al servidor.
+export type HeldSale = {
+  id: string; created_at: string; paused_at: string;
+  cart: Record<string, number>; discount: string; payments: Payment[]; customer: Customer | null;
+  total: string; lines: number;
+};
+export const heldSalesLimit = 20;
 export const decimal = Decimal.clone({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 export const currencies = ["USD", "VES", "COP"] as const;
 export const currencyScale = (currency: Currency) => currency === "COP" ? 0 : 2;

@@ -1,5 +1,5 @@
 "use client";
-import { pharmacyBrand, pharmacyDisplayName } from "@/lib/brand";
+import { currentBrand, pharmacyDisplayName } from "@/lib/brand";
 import { useState } from "react";
 import { ArrowDownToLine, ClipboardCheck, FileText, Printer, X } from "lucide-react";
 import { currencies, decimal, disclaimer, displayDate, localDay, money, normalize, type Catalog, type Receipt } from "@/lib/domain";
@@ -31,11 +31,11 @@ export function ReceiptView({ receipt, catalog, close }: { receipt: Receipt; cat
   async function savePdf() {
     setError(""); setExporting(true);
     try {
-      const [{ createReportPdf }, logo] = await Promise.all([import("@/lib/report-pdf"), fetch(pharmacyBrand.logo)]);
+      const [{ createReportPdf }, logo] = await Promise.all([import("@/lib/report-pdf"), fetch(currentBrand().logo)]);
       if (!logo.ok) throw new Error("El logo aún no está disponible en este dispositivo. Actualiza la app con internet.");
       const pdf = createReportPdf({
         title: receipt.fiscal_status === "void" ? "Comprobante anulado" : "Comprobante interno", summaryTitle: "Resumen de la venta", pharmacy,
-        logo: new Uint8Array(await logo.arrayBuffer()), rif: pharmacyBrand.rif,
+        logo: new Uint8Array(await logo.arrayBuffer()), rif: currentBrand().rif,
         address: settings?.address, phone: settings?.phone,
         period: "Operación " + number + "  ·  " + issued, issuedAt: displayDate(new Date().toISOString()),
         coverage: disclaimer,
@@ -73,9 +73,9 @@ export function ReceiptView({ receipt, catalog, close }: { receipt: Receipt; cat
       {error && <Notice>{error}</Notice>}
       <article id="print-receipt" className={"receipt-paper print-" + width}>
         <header className="receipt-header">
-          <img src={pharmacyBrand.logo} alt="Logo de FarmaWorld" width={1280} height={539} />
+          <img src={currentBrand().logo} alt={"Logo de " + currentBrand().name} width={1280} height={539} />
           <h2>{pharmacy}</h2>
-          <p>RIF {pharmacyBrand.rif}</p>
+          {currentBrand().rif && <p>RIF {currentBrand().rif}</p>}
           {settings?.address && <p>{settings.address}</p>}
           {settings?.phone && <p>{settings.phone}</p>}
         </header>
@@ -257,7 +257,7 @@ export function Reports({ op }: { op: Operation }) {
   const max = Math.max(1, ...dates.map(([, value]) => value.toNumber()));
   const low = (op.catalog?.products ?? []).filter((p) => p.active && p.stock <= p.min_stock).sort((a, b) => a.stock - b.stock);
   async function exportReportPdf() {
-    const [{ createReportPdf }, logo] = await Promise.all([import("@/lib/report-pdf"), fetch(pharmacyBrand.logo)]);
+    const [{ createReportPdf }, logo] = await Promise.all([import("@/lib/report-pdf"), fetch(currentBrand().logo)]);
     if (!logo.ok) throw new Error("No se pudo cargar el logo del reporte. Abre la app con internet para actualizarlo.");
     const formatDay = (day: string) => day.split("-").reverse().join("/");
     const period = from && to ? formatDay(from) + " al " + formatDay(to) :
@@ -283,7 +283,7 @@ export function Reports({ op }: { op: Operation }) {
       title: "Reporte de ventas",
       pharmacy: pharmacyDisplayName(settings?.pharmacy_name),
       logo: new Uint8Array(await logo.arrayBuffer()),
-      rif: pharmacyBrand.rif,
+      rif: currentBrand().rif,
       address: settings?.address,
       phone: settings?.phone,
       period,

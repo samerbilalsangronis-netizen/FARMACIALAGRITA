@@ -1,19 +1,28 @@
 import Dexie, { type Table } from "dexie";
-import type { Customer, Grant, Profile, QueuedSale } from "./domain";
+import type { Customer, Grant, HeldSale, Profile, QueuedSale } from "./domain";
+import { currentBranch } from "./brand";
+import type { BranchId } from "./branches";
 
-export type Vault = { deviceId?: string; deviceLabel?: string; profile: Profile; grant: Grant; sales: QueuedSale[]; customers?: Customer[]; pendingCustomers?: Customer[]; customerAliases?: Record<string, string>; clockOffset: number; lastActivity: number; lastSync: string | null };
+export type Vault = { held?: HeldSale[]; deviceId?: string; deviceLabel?: string; profile: Profile; grant: Grant; sales: QueuedSale[]; customers?: Customer[]; pendingCustomers?: Customer[]; customerAliases?: Record<string, string>; clockOffset: number; lastActivity: number; lastSync: string | null };
 type Envelope = { id: string; salt: Uint8Array<ArrayBuffer>; iv: Uint8Array<ArrayBuffer>; cipher: ArrayBuffer; revision: number };
 export type VaultSession = { key: CryptoKey; row: Envelope; vault: Vault };
 
 class LocalStore extends Dexie {
   envelopes!: Table<Envelope, string>;
-  constructor() {
-    super("FarmaciaLaGrita");
+  constructor(name: string) {
+    super(name);
     this.version(1).stores({ envelopes: "id" });
   }
 }
 
-const db = new LocalStore();
+// Cada farmacia guarda sus dispositivos preparados en una base local distinta.
+const stores = new Map<BranchId, LocalStore>();
+function local() {
+  const branch = currentBranch();
+  let store = stores.get(branch.id);
+  if (!store) { store = new LocalStore(branch.localDatabase); stores.set(branch.id, store); }
+  return store;
+}
 const encode = new TextEncoder();
 const decode = new TextDecoder();
 
@@ -24,7 +33,7 @@ async function keyFor(passphrase: string, salt: Uint8Array<ArrayBuffer>) {
 }
 
 export async function unlock(id: string, passphrase: string): Promise<VaultSession> {
-  const row = await db.envelopes.get(id);
+  const row = await local().envelopes.get(id);
   if (!row) throw new Error("Este usuario aún debe preparar el dispositivo con internet.");
   const key = await keyFor(passphrase, row.salt);
   try {
@@ -40,6 +49,7 @@ export async function persist(session: VaultSession, vault: Vault): Promise<Vaul
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encode.encode(id) }, session.key, encode.encode(JSON.stringify(vault)));
   const row = { ...session.row, iv, cipher, revision: session.row.revision + 1 };
+  const db = local();
   await db.transaction("rw", db.envelopes, async () => {
     const current = await db.envelopes.get(id);
     if ((current?.revision ?? 0) !== session.row.revision) {
@@ -61,7 +71,7 @@ export async function enroll(profile: Profile, passphrase: string, grant: Grant)
   return persist({ key, row: { id, salt, iv: new Uint8Array(), cipher: new ArrayBuffer(0), revision: 0 }, vault }, vault);
 }
 
-export async function hasVault(username: string) { return Boolean(await db.envelopes.get(username)); }
+export async function hasVault(username: string) { return Boolean(await local().envelopes.get(username)); }
 export function adjustedNow(vault: Vault) { return Date.now() + vault.clockOffset; }
 export function expired(vault: Vault) {
   return Date.now() < vault.lastActivity - 60_000 || adjustedNow(vault) >= Date.parse(vault.grant.expires_at);

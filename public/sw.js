@@ -1,7 +1,7 @@
 importScripts("/precache.generated.js");
 const { version, files } = self.PHARMACY_ASSETS;
 const CACHE = "pharmacy-shell-" + version;
-const ASSETS = new Set([...files, "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/farmaworld-logo.jpeg"]);
+const ASSETS = new Set([...files, "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/farmaworld-logo.jpeg", "/lagrita-logo.jpeg"]);
 const root = () => new Request(new URL("/", self.location.origin), { cache: "reload" });
 
 self.addEventListener("install", (event) => {

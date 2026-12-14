@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
-import { pharmacyBrand, pharmacyDisplayName } from "@/lib/brand";
+import { currentBrand, pharmacyDisplayName } from "@/lib/brand";
 import { collectionTotals, displayDate, registerLabel, localDay, money, type Currency } from "@/lib/domain";
 import type { ReportSection } from "@/lib/report-pdf";
 import { rpc } from "@/lib/supabase";
@@ -90,8 +90,8 @@ export function DailyRegisters({ op, dashboard = false, readOnly = false }: { op
     if (!entries.length || busy) return;
     setBusy(true); setError("");
     try {
-      const [{ createReportPdf }, image] = await Promise.all([import("@/lib/report-pdf"), fetch(pharmacyBrand.logo)]);
-      if (!image.ok) throw new Error("No se pudo cargar el logo de FarmaWorld.");
+      const [{ createReportPdf }, image] = await Promise.all([import("@/lib/report-pdf"), fetch(currentBrand().logo)]);
+      if (!image.ok) throw new Error("No se pudo cargar el logo de " + currentBrand().name + ".");
       const collected = collectionTotals(entries.map((e) => e.closure.summary));
       const right = (label: string, width: number) => ({ label, width, align: "right" as const });
       const sections: ReportSection[] = [];
@@ -147,7 +147,7 @@ export function DailyRegisters({ op, dashboard = false, readOnly = false }: { op
       const settings = op.catalog?.settings;
       const report = createReportPdf({
         title: only === undefined ? "Cierre diario consolidado" : "Cierre diario · " + registerLabel(only),
-        pharmacy: pharmacyDisplayName(settings?.pharmacy_name), logo: new Uint8Array(await image.arrayBuffer()), rif: pharmacyBrand.rif,
+        pharmacy: pharmacyDisplayName(settings?.pharmacy_name), logo: new Uint8Array(await image.arrayBuffer()), rif: currentBrand().rif,
         address: settings?.address, phone: settings?.phone, period: "Fecha de operación " + day, issuedAt: displayDate(new Date().toISOString()),
         register: { label: individual ? "CIERRE INDIVIDUAL" : "REPORTE DE ADMINISTRACIÓN", facts },
         coverage: (individual && entries[0].changed ? "Este cierre tiene movimientos posteriores pendientes de incorporar. " : "") +

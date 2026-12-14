@@ -1,10 +1,19 @@
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { branches, branchIds } from "@/lib/branches";
 
 const credentials = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{2,31}$/),
   password: z.string().min(1).max(128),
+  // Las versiones instaladas antes de las sucursales no envían la farmacia: son de FarmaWorld.
+  pharmacy: z.enum(branchIds).default("farmaworld"),
 });
+
+// Cada farmacia tiene sus propias cuentas en Supabase Auth, con un dominio de acceso distinto.
+function loginDomain(pharmacy: keyof typeof branches, base: string) {
+  if (pharmacy === "farmaworld") return base;
+  return process.env.SUPABASE_LOGIN_DOMAIN_LAGRITA?.trim() || "lagrita." + base;
+}
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -21,13 +30,16 @@ export async function POST(request: Request) {
   if (!payload.success) return unauthorized();
 
   const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { username, password } = payload.data;
-  const { data, error } = await client.auth.signInWithPassword({ email: username + "@" + domain, password });
+  const { username, password, pharmacy } = payload.data;
+  const { data, error } = await client.auth.signInWithPassword({ email: username + "@" + loginDomain(pharmacy, domain), password });
   if (error?.status === 429) {
     return Response.json({ error: "Demasiados intentos. Espera unos minutos." }, { status: 429, headers });
   }
   if (!data.session) return error?.status && error.status < 500 ? unauthorized() : unavailable();
-  const profile = await client.from("profiles").select("id").eq("id", data.user.id).eq("active", true).maybeSingle();
+  const profile = await client.schema(branches[pharmacy].schema).from("profiles").select("id").eq("id", data.user.id).eq("active", true).maybeSingle();
+  if (profile.error?.code === "PGRST106") {
+    return Response.json({ error: branches[pharmacy].label + " aún no está habilitada en el servidor." }, { status: 503, headers });
+  }
   if (!profile.data) return profile.error ? unavailable() : unauthorized();
   return Response.json({
     access_token: data.session.access_token,

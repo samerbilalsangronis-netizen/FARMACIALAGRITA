@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Catalog, Customer, Grant, Profile, QueuedSale, Receipt } from "./domain";
+import { heldSalesLimit, type Catalog, type Customer, type Grant, type HeldSale, type Profile, type QueuedSale, type Receipt } from "./domain";
 import { adjustedNow, enroll, expired, hasVault, persist, unlock, type Vault, type VaultSession } from "./vault";
 import { administratorRpc, rpc, signIn, supabase } from "./supabase";
 
@@ -21,6 +21,8 @@ export function useOperation() {
   const [prepared, setPrepared] = useState(false);
   const [workerReady, setWorkerReady] = useState(false);
   const [syncProblem, setSyncProblem] = useState("");
+  const [held, setHeld] = useState<HeldSale[]>([]);
+  const heldMemory = useRef<HeldSale[]>([]);
   const historyLimit = useRef(500);
   const [historyTruncated, setHistoryTruncated] = useState(false);
   const session = useRef<VaultSession | null>(null);
@@ -287,6 +289,8 @@ export function useOperation() {
       authenticated.current = false;
       setProfile(active.current);
       setLocal(stored.vault);
+      heldMemory.current = stored.vault.held ?? [];
+      setHeld(heldMemory.current);
       setCatalog(stored.vault.grant.catalog);
       setPrepared(true);
       setConnection("offline");
@@ -320,11 +324,14 @@ export function useOperation() {
         const stored = await unlock(p.username, passphrase);
         if (stored.vault.profile.id !== p.id) throw new Error("La autorización local pertenece a otra cuenta.");
         session.current = stored;
-        await updateVault({ ...stored.vault, profile: p, grant, clockOffset: Date.parse(grant.issued_at) - Date.now() });
+        await updateVault({ ...stored.vault, profile: p, grant, clockOffset: Date.parse(grant.issued_at) - Date.now(), held: mergeHeld(stored.vault.held) });
       } else {
         session.current = await enroll(p, passphrase, grant);
+        if (heldMemory.current.length) await updateVault({ ...session.current.vault, held: heldMemory.current });
         setLocal(session.current.vault);
       }
+      heldMemory.current = session.current.vault.held ?? [];
+      setHeld(heldMemory.current);
       setPrepared(true);
       setCatalog(grant.catalog);
       void navigator.storage?.persist?.();
@@ -359,6 +366,32 @@ export function useOperation() {
       await updateVault({ ...stored, sales: [...stored.sales, queued] });
     });
     void (syncInFlight.current ? syncInFlight.current.then(() => sync()) : sync());
+  }
+
+  function mergeHeld(stored: HeldSale[] = []) {
+    const ids = new Set(stored.map((entry) => entry.id));
+    return [...stored, ...heldMemory.current.filter((entry) => !ids.has(entry.id))].slice(-heldSalesLimit);
+  }
+
+  // Facturas en espera: se guardan cifradas en el dispositivo si está desbloqueado, o en memoria
+  // hasta prepararlo. Retira la factura indicada y guarda la actual en una sola operación.
+  async function swapHeld(take: string | null, put: HeldSale | null): Promise<HeldSale | null> {
+    return serialize(async () => {
+      if (!active.current) throw new Error("Inicia sesión para pausar facturas.");
+      const stored = session.current?.vault;
+      const current = stored ? stored.held ?? [] : heldMemory.current;
+      const taken = take ? current.find((entry) => entry.id === take) ?? null : null;
+      if (take && !taken) throw new Error("La factura en espera ya no está disponible.");
+      const next = current.filter((entry) => entry.id !== take && entry.id !== put?.id);
+      if (put) {
+        if (next.length >= heldSalesLimit) throw new Error("Hay " + heldSalesLimit + " facturas en espera. Retoma o descarta alguna antes de pausar otra.");
+        next.push(put);
+      }
+      if (stored) await updateVault({ ...stored, held: next });
+      heldMemory.current = next;
+      setHeld(next);
+      return taken;
+    });
   }
 
   async function registerCustomer(form: FormData) {
@@ -401,6 +434,7 @@ export function useOperation() {
       session.current = null;
       active.current = null;
       authenticated.current = false;
+      heldMemory.current = []; setHeld([]);
       setProfile(null); setLocal(null); setCatalog(null); setRemoteCustomers([]); setReceipts([]); setRemotePending([]); setSyncProblem("");
       historyLimit.current = 500; setHistoryTruncated(false); setPrepared(false); setConnection("offline");
       try { await supabase().auth.signOut({ scope: "local" }); } catch { /* Session storage is cleared below. */ }
@@ -465,6 +499,7 @@ export function useOperation() {
     profile, catalog, local, connection, prepared, workerReady, syncProblem, historyTruncated, needsReconnect: Boolean(profile && !authenticated.current),
     receipts: [...merged.values()].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
     customers,
+    held, swapHeld,
     registerCustomer, login, prepare, queue, lock, sync, wallClock, loadMoreHistory, invalidateShift, renewDevice, cancelSale,
   };
 }

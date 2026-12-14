@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { rifLine } from "./brand";
 
 export type ReportSection = {
   title: string;
@@ -78,7 +79,7 @@ export function createReportPdf(report: ReportPdf) {
 
     y = bandHeight + 6;
     font(9, colors.muted);
-    const contact = [report.pharmacy, "RIF " + report.rif, report.address, report.phone].filter(Boolean).join("  ·  ");
+    const contact = [report.pharmacy, rifLine(report.rif), report.address, report.phone].filter(Boolean).join("  ·  ");
     const contactLines = wrap(contact, width);
     lines(contactLines, left, y + 3, 4);
     y += contactLines.length * 4 + 6;
@@ -108,7 +109,7 @@ export function createReportPdf(report: ReportPdf) {
       const pharmacy = wrap(report.pharmacy, 95);
       const titleTop = Math.max(47, 37 + (pharmacy.length - 1) * 6);
       font(9, colors.green);
-      const address = ["RIF " + report.rif, report.address, report.phone].filter(Boolean).join("  |  ");
+      const address = [rifLine(report.rif), report.address, report.phone].filter(Boolean).join("  |  ");
       const contact = address ? wrap(address, width - 4) : [];
       const headerHeight = titleTop + 19 + contact.length * 4;
       fill(0, 0, 210, headerHeight, colors.forest);
