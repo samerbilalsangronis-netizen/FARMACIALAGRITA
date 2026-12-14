@@ -1,7 +1,7 @@
--- Farmacia La Grita. Ejecuta primero supabase/sucursales/lagrita.sql.
+-- Farmacia Jauregui. Ejecuta primero supabase/sucursales/lagrita.sql.
 -- Crea cajera1, cajera2 y cajera3 en Authentication > Users con el dominio de
--- acceso de Farmacia La Grita, correo confirmado y contraseñas privadas y distintas.
--- Completa el dominio debajo con el dominio de acceso de Farmacia La Grita, sin @.
+-- acceso de Farmacia Jauregui, correo confirmado y contraseñas privadas y distintas.
+-- Completa el dominio debajo con el dominio de acceso de Farmacia Jauregui, sin @.
 
 begin;
 set local farmacia.lagrita_dominio_acceso = '';
@@ -13,7 +13,7 @@ declare
   usuario text;
   cuenta uuid;
 begin
-  if dominio = '' then raise exception 'Indica el dominio de acceso de Farmacia La Grita'; end if;
+  if dominio = '' then raise exception 'Indica el dominio de acceso de Farmacia Jauregui'; end if;
   for caja in 1..3 loop
     usuario := 'cajera' || caja;
     select id into cuenta from auth.users where lower(email) = usuario || '@' || dominio;

@@ -8,7 +8,7 @@
 import { readFile, readdir, writeFile, mkdir } from "node:fs/promises";
 
 const root = new URL("../supabase/", import.meta.url);
-export const branches = { lagrita: "Farmacia La Grita" };
+export const branches = { lagrita: "Farmacia Jauregui" };
 
 export function translate(sql, schema) {
   return sql

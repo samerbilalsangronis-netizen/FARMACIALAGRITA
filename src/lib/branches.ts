@@ -11,6 +11,7 @@ export type Branch = {
   localDatabase: string;
   /** Clave de la sesión de Supabase en sessionStorage. null = la clave predeterminada de Supabase. */
   authStorageKey: string | null;
+  themeColor: string;
   brand: { name: string; logo: string; rif: string; location: string };
 };
 
@@ -21,15 +22,17 @@ export const branches: Record<BranchId, Branch> = {
     schema: "public",
     localDatabase: "FarmaciaLaGrita",
     authStorageKey: null,
+    themeColor: "#0b2a8a",
     brand: { name: "FarmaWorld San Gerardo C.A.", logo: "/farmaworld-logo.jpeg", rif: "J-41151592-2", location: "La Grita, Táchira" },
   },
   lagrita: {
     id: "lagrita",
-    label: "Farmacia La Grita",
+    label: "Farmacia Jauregui",
     schema: "lagrita",
     localDatabase: "Sucursal-FarmaciaLaGrita",
     authStorageKey: "sb-lagrita-auth-token",
-    brand: { name: "Farmacia La Grita", logo: "/lagrita-logo.jpeg", rif: "", location: "La Grita, Táchira" },
+    themeColor: "#206733",
+    brand: { name: "Farmacia Jauregui", logo: "/jauregui-logo.jpeg", rif: "", location: "La Grita, Táchira" },
   },
 };
 

@@ -53,8 +53,9 @@ test("La Grita usa su esquema y sus cuentas, y las facturas en espera se retoman
 
   await page.goto("/");
   await expect(page.getByRole("radio", { name: "FarmaWorld" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("radio", { name: "Farmacia La Grita" }).click();
-  await expect(page.getByRole("img", { name: "Farmacia La Grita" }).first()).toBeVisible();
+  await page.getByRole("radio", { name: "Farmacia Jauregui" }).click();
+  await expect(page.getByRole("img", { name: "Farmacia Jauregui" }).first()).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-branch", "lagrita");
   await page.getByLabel("Nombre de usuario").fill("cajera1");
   await page.getByLabel("Contraseña").fill("prueba-ficticia");
   await page.getByRole("button", { name: "Ingresar" }).click();
@@ -90,7 +91,8 @@ test("La Grita usa su esquema y sus cuentas, y las facturas en espera se retoman
   const reopened = await context.newPage();
   reopened.on("pageerror", (error) => errors.push(error.message));
   await reopened.goto("/");
-  await expect(reopened.getByRole("radio", { name: "Farmacia La Grita" })).toHaveAttribute("aria-checked", "true");
+  await expect(reopened.getByRole("radio", { name: "Farmacia Jauregui" })).toHaveAttribute("aria-checked", "true");
+  await expect(reopened.locator("html")).toHaveAttribute("data-branch", "lagrita");
   await reopened.getByRole("button", { name: "Acceder sin conexión" }).click();
   await reopened.getByLabel("Nombre de usuario").fill("cajera1");
   await reopened.getByLabel("Clave del dispositivo").fill("clave local de la grita");

@@ -16,17 +16,25 @@ export function currentBranch(): Branch {
 export function selectBranch(id: BranchId) {
   selected = id;
   try { window.localStorage.setItem(preferenceKey, id); } catch { /* La preferencia es opcional. */ }
-  document.title = branches[id].brand.name;
+  applyBranchTheme(id);
 }
+
+export function applyBranchTheme(id: BranchId = currentBranch().id) {
+  document.documentElement.dataset.branch = id;
+  document.title = branches[id].brand.name;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", branches[id].themeColor);
+}
+
+// Se ejecuta antes de pintar la página para evitar un destello con la paleta de otra farmacia.
+export const themeBootScript = `try{var b=localStorage.getItem(${JSON.stringify(preferenceKey)});if(b===${JSON.stringify("lagrita")})document.documentElement.dataset.branch=b}catch(e){}`;
 
 export const currentBrand = () => currentBranch().brand;
 
 export function pharmacyDisplayName(name?: string) {
   const configured = name?.trim();
   const branch = currentBranch();
-  // En FarmaWorld el nombre predeterminado de la base ("Farmacia La Grita") se sustituye por la marca.
-  if (branch.id === "farmaworld") return configured && configured !== "Farmacia La Grita" ? configured : branch.brand.name;
-  return configured || branch.brand.name;
+  // El nombre predeterminado de la base ("Farmacia La Grita") se sustituye por la marca de cada farmacia.
+  return configured && configured !== "Farmacia La Grita" ? configured : branch.brand.name;
 }
 
 export const rifLine = (rif: string) => rif ? "RIF " + rif : "";

@@ -1,4 +1,4 @@
--- Farmacia La Grita: esquema independiente dentro del mismo proyecto de Supabase.
+-- Farmacia Jauregui: esquema independiente dentro del mismo proyecto de Supabase.
 -- ARCHIVO GENERADO por scripts/sucursal-sql.mjs a partir de supabase/migrations. No lo edites a mano.
 -- Ejecútalo UNA sola vez en SQL Editor. No modifica el esquema public ni los datos de FarmaWorld.
 -- Después agrega "lagrita" en Project Settings → Data API → Exposed schemas.

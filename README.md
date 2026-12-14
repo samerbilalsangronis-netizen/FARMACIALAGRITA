@@ -1,15 +1,17 @@
-# Control operativo de farmacias: FarmaWorld y Farmacia La Grita
+# Control operativo de farmacias: FarmaWorld y Farmacia Jauregui
 
 Sistema web de contingencia para registrar ventas, cobros, clientes y cierres de caja, incluso durante apagones o sin internet. La facturación fiscal se sigue haciendo en el sistema fiscal de cada farmacia: los comprobantes que emite esta app son documentos internos de control.
 
 La misma app atiende a dos farmacias de la misma propietaria:
 
-| Farmacia | Esquema en Supabase | Usuarios de acceso |
-| --- | --- | --- |
-| **FarmaWorld San Gerardo C.A.** | `public` | `usuario@SUPABASE_LOGIN_DOMAIN` |
-| **Farmacia La Grita** | `lagrita` | `usuario@SUPABASE_LOGIN_DOMAIN_LAGRITA` (por defecto `usuario@lagrita.<SUPABASE_LOGIN_DOMAIN>`) |
+| Farmacia | Esquema en Supabase | Usuarios de acceso | Colores |
+| --- | --- | --- | --- |
+| **FarmaWorld San Gerardo C.A.** | `public` | `usuario@SUPABASE_LOGIN_DOMAIN` | Azul `#0b2a8a` y cian `#00a8d8` |
+| **Farmacia Jauregui** (La Grita) | `lagrita` | `usuario@SUPABASE_LOGIN_DOMAIN_LAGRITA` (por defecto `usuario@lagrita.<SUPABASE_LOGIN_DOMAIN>`) | Verde `#206733` y naranja `#f15722` |
 
 En la pantalla de acceso, un selector elige la farmacia antes de ingresar. Las dos comparten el enlace, la app y el proyecto de Supabase, pero cada una tiene sus propios productos, precios, tasas, clientes, ventas, turnos, cierres, configuración y cuentas de caja y de administración. Una cuenta de una farmacia no puede ingresar ni consultar datos de la otra. En cada dispositivo, la sesión y los datos sin conexión de cada farmacia se guardan por separado.
+
+Cada farmacia se muestra con su logo y su paleta en toda la app (acceso, menú, barra superior, punto de venta, comprobantes y PDF), así se distingue a simple vista en cuál se está vendiendo. Los colores están definidos como variables en `src/app/styles.css` (`:root` para FarmaWorld y `:root[data-branch="lagrita"]` para Jauregui); los colores de estado (en línea, éxito, avisos) son comunes a las dos.
 
 ## Funciones
 
@@ -43,16 +45,16 @@ Una factura en espera no es una venta: no se envía al servidor, no aparece en e
 
 4. Para las cajas, crea `cajera1`, `cajera2` y `cajera3` en Auth, escribe el dominio en [supabase/configurar_cajas.sql](supabase/configurar_cajas.sql) y ejecútalo.
 
-## Habilitar Farmacia La Grita (esquema `lagrita`)
+## Habilitar Farmacia Jauregui (esquema `lagrita`)
 
 FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos en los esquemas `lagrita` y `lagrita_private`.
 
-1. Publica primero esta versión de la app. Mientras La Grita no esté habilitada, la app muestra «Farmacia La Grita aún no está habilitada en el servidor» al intentar ingresar.
-2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de La Grita, equivalentes a las migraciones 001 a 014, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
+1. Publica primero esta versión de la app. Mientras Jauregui no esté habilitada, la app muestra «Farmacia Jauregui aún no está habilitada en el servidor» al intentar ingresar.
+2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de Jauregui, equivalentes a las migraciones 001 a 014, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
 3. En **Project Settings → Data API → Exposed schemas**, agrega `lagrita` y guarda.
-4. Elige el dominio de acceso de La Grita. Por defecto es `lagrita.` seguido de `SUPABASE_LOGIN_DOMAIN` (por ejemplo, `lagrita.tu-dominio-de-acceso`). Para usar otro, define `SUPABASE_LOGIN_DOMAIN_LAGRITA` en Netlify (Builds y Functions) y vuelve a desplegar.
-5. En **Authentication → Users**, crea las cuentas de La Grita con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Por ejemplo, `administrador@lagrita.tu-dominio-de-acceso` y `cajera1@…` a `cajera3@…`.
-6. Crea el perfil del administrador en el esquema de La Grita:
+4. Elige el dominio de acceso de Jauregui. Por defecto es `lagrita.` seguido de `SUPABASE_LOGIN_DOMAIN` (por ejemplo, `lagrita.tu-dominio-de-acceso`). Para usar otro, define `SUPABASE_LOGIN_DOMAIN_LAGRITA` en Netlify (Builds y Functions) y vuelve a desplegar.
+5. En **Authentication → Users**, crea las cuentas de Jauregui con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Por ejemplo, `administrador@lagrita.tu-dominio-de-acceso` y `cajera1@…` a `cajera3@…`.
+6. Crea el perfil del administrador en el esquema de Jauregui:
 
    ```sql
    insert into lagrita.profiles (id, username, role)
@@ -60,10 +62,10 @@ FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos e
    ```
 
 7. Escribe el dominio en [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) y ejecútalo para vincular las cajas 1, 2 y 3.
-8. Ingresa como administrador de La Grita y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego carga el inventario de La Grita (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld.
-9. Cada cajera elige **Farmacia La Grita** en el acceso, inicia su turno y prepara su dispositivo, igual que en FarmaWorld.
+8. Ingresa como administrador de Jauregui y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego carga el inventario de Jauregui (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld.
+9. Cada cajera elige **Farmacia Jauregui** en el acceso, inicia su turno y prepara su dispositivo, igual que en FarmaWorld.
 
-El logo de La Grita (`public/lagrita-logo.jpeg`) es provisional. Reemplázalo por el logo real en JPEG con la misma proporción (1280 × 539) y escribe su RIF en `src/lib/branches.ts`. Mientras el RIF esté vacío, los comprobantes y PDF no lo muestran.
+El logo (`public/jauregui-logo.jpeg`, 1280 × 539) es la versión horizontal del manual de marca, redibujada en vector con la tipografía libre Outfit en lugar de Sofia Pro. Si tienes el archivo original, reemplázalo con la misma proporción. Escribe el RIF en `src/lib/branches.ts`; mientras esté vacío, los comprobantes y PDF no lo muestran. El nombre «Farmacia La Grita» que la base trae por defecto se muestra como «Farmacia Jauregui»; en **Configuración** se puede escribir otro nombre.
 
 ### Migraciones nuevas
 
@@ -71,10 +73,10 @@ Toda migración futura debe aplicarse a las dos farmacias. Después de agregar u
 
 ```bash
 node scripts/sucursal-sql.mjs                                          # regenera supabase/sucursales/*.sql para instalaciones nuevas
-node scripts/sucursal-sql.mjs lagrita supabase/migrations/ARCHIVO.sql  # imprime la versión de esa migración para La Grita
+node scripts/sucursal-sql.mjs lagrita supabase/migrations/ARCHIVO.sql  # imprime la versión de esa migración para Jauregui
 ```
 
-Ejecuta en Supabase la migración original (FarmaWorld) y su versión traducida (La Grita). `npm test` falla si los archivos de `supabase/sucursales` no están al día.
+Ejecuta en Supabase la migración original (FarmaWorld) y su versión traducida (Jauregui). `npm test` falla si los archivos de `supabase/sucursales` no están al día.
 
 ## Despliegue en Netlify
 
@@ -85,7 +87,7 @@ El repositorio incluye `netlify.toml` y `.nvmrc` (Node 24, adaptador de Next.js)
 | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto de Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable del proyecto |
 | `SUPABASE_LOGIN_DOMAIN` | Dominio de acceso de FarmaWorld, sin @ |
-| `SUPABASE_LOGIN_DOMAIN_LAGRITA` | Opcional. Dominio de acceso de La Grita, sin @ |
+| `SUPABASE_LOGIN_DOMAIN_LAGRITA` | Opcional. Dominio de acceso de Jauregui, sin @ |
 
 Habilita las variables para Builds y Functions y vuelve a desplegar después de cambiarlas. La app necesita solo la clave publicable: no publiques contraseñas ni la clave `service_role`. La insignia «Powered by Netlify» se desactivó desde **Project configuration → General**.
 
@@ -127,15 +129,15 @@ En **Historial de ventas → Anular factura**, la app verifica primero el estado
 
 Desde **Inventario**, administración puede importar archivos CSV, XLS o XLSX de hasta 1.000 filas y 3 MB. La primera fila son los encabezados y en Excel se lee la primera hoja. Asigna las columnas de código interno, nombre y precio en USD. Usa punto o coma decimal sin separador de miles y fechas AAAA-MM-DD. En Excel, guarda los códigos con ceros iniciales como texto. El asistente identifica cada producto por su código, señala conflictos de código o de código de barras y muestra las diferencias antes de aplicar cambios. Las cantidades de los archivos se ignoran.
 
-Cada farmacia importa su propio catálogo, ingresando con su cuenta de administración. Para cargas grandes también se puede preparar un script SQL contra el esquema de la farmacia (`lagrita.products` para La Grita).
+Cada farmacia importa su propio catálogo, ingresando con su cuenta de administración. Para cargas grandes también se puede preparar un script SQL contra el esquema de la farmacia (`lagrita.products` para Jauregui).
 
 ## Validación
 
 - `npm ci` instala las versiones del archivo de bloqueo.
 - `npm run typecheck` valida TypeScript; `npm run build` genera la versión de producción y la precaché sin conexión.
-- `npm test` comprueba en PostgreSQL (PGlite) los cálculos decimales, migraciones, permisos, importación, ventas, turnos, anulaciones y el aislamiento entre FarmaWorld y La Grita.
+- `npm test` comprueba en PostgreSQL (PGlite) los cálculos decimales, migraciones, permisos, importación, ventas, turnos, anulaciones y el aislamiento entre FarmaWorld y Jauregui.
 - `npx playwright install chromium` y `npm run test:e2e` (o `CHROMIUM_PATH=/ruta/chromium npm run test:e2e`) ejecutan en Chromium, con un backend simulado y credenciales ficticias, el flujo sin conexión, el selector de farmacia y las facturas en espera.
-- Antes de usar La Grita en producción, recorre el flujo en la dirección de Netlify con dos cuentas, dos dispositivos y datos de prueba: acceso por farmacia, preparación sin conexión, ventas, facturas en espera, cierres e impresión.
+- Antes de usar Jauregui en producción, recorre el flujo en la dirección de Netlify con dos cuentas, dos dispositivos y datos de prueba: acceso por farmacia, preparación sin conexión, ventas, facturas en espera, cierres e impresión.
 
 ### Limpieza después de pruebas
 
@@ -157,4 +159,4 @@ Cada farmacia importa su propio catálogo, ingresando con su cuenta de administr
 | 013 | Panel por turno completo |
 | 014 | Pendientes compartidos entre equipos, anulaciones autorizadas y sesión local sin bloqueo por inactividad. Aplicada en producción el 19 de noviembre de 2026 |
 
-Para La Grita, todas se aplican juntas con `supabase/sucursales/lagrita.sql`. Las facturas en espera no requieren migración: se guardan solo en el dispositivo.
+Para Jauregui, todas se aplican juntas con `supabase/sucursales/lagrita.sql`. Las facturas en espera no requieren migración: se guardan solo en el dispositivo.
