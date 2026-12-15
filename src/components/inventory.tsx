@@ -1,10 +1,11 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import { ArrowDownToLine, FileSpreadsheet, History, Plus, Search } from "lucide-react";
+import { ArrowDownToLine, FileSpreadsheet, History, Plus, ReceiptText, Search } from "lucide-react";
+import { PriceList } from "./price-list";
 import { decimal, displayDate, localDay, money, normalize, productFields, salePriceFromCost, type Product, type ProductField } from "@/lib/domain";
 import { exportTable } from "@/lib/export";
-import { initialMapping, readInventory, reviewInventory } from "@/lib/import-inventory";
+import { importRowsLimit, initialMapping, readInventory, reviewInventory, type InventorySource } from "@/lib/import-inventory";
 import { rpc, supabase } from "@/lib/supabase";
 import { accessError, type Operation } from "@/lib/use-operation";
 import { Button } from "./ui/button";
@@ -26,7 +27,7 @@ export function Inventory({ op }: { op: Operation }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
-  const [mode, setMode] = useState<"list" | "import" | "history">("list");
+  const [mode, setMode] = useState<"list" | "import" | "history" | "prices">("list");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [adjusting, setAdjusting] = useState<Product | null>(null);
   const [message, setMessage] = useState("");
@@ -62,10 +63,13 @@ export function Inventory({ op }: { op: Operation }) {
 
   return <>
     <div className="top-actions"><Heading label="CATÁLOGO" title="Inventario de medicamentos">Consulta el catálogo, actualiza precios o agrega productos desde un archivo.</Heading>
-      {admin && online && <div className="actions">
-        <Button variant="outline" onClick={() => setMode(mode === "history" ? "list" : "history")}><History size={17} /> Historial</Button>
-        <Button variant="outline" onClick={() => setMode(mode === "import" ? "list" : "import")}><FileSpreadsheet size={17} /> Importar archivo</Button>
-        <Button onClick={() => { setMode("list"); setEditing("new"); }}><Plus size={18} /> Nuevo producto</Button>
+      {admin && <div className="actions">
+        <Button variant="outline" onClick={() => setMode(mode === "prices" ? "list" : "prices")}><ReceiptText size={17} /> Lista de precios</Button>
+        {online && <>
+          <Button variant="outline" onClick={() => setMode(mode === "history" ? "list" : "history")}><History size={17} /> Historial</Button>
+          <Button variant="outline" onClick={() => setMode(mode === "import" ? "list" : "import")}><FileSpreadsheet size={17} /> Importar archivo</Button>
+          <Button onClick={() => { setMode("list"); setEditing("new"); }}><Plus size={18} /> Nuevo producto</Button>
+        </>}
       </div>}
     </div>
     {admin && stockTracking && <div className="stats-grid">
@@ -78,6 +82,7 @@ export function Inventory({ op }: { op: Operation }) {
     {!stockTracking && <Notice success>Catálogo sin control de existencias. Las ventas no dependen del stock; los productos activos necesitan un precio de venta en USD.</Notice>}
     {message && <Notice success>{message}</Notice>}
     {error && <Notice>{error}</Notice>}
+    {mode === "prices" && admin && <PriceList op={op} close={() => setMode("list")} />}
     {mode === "import" && admin && online ? <ImportWizard stockTracking={stockTracking} products={products} onDone={async () => { await op.sync(true); }} />
       : mode === "history" && admin && online ? <InventoryHistory /> : <>
         {editing === "new" && admin && <ProductForm pricingEnabled={pricingEnabled} markupPercent={markupPercent} online={online}
@@ -199,12 +204,16 @@ const statuses = { new: "Nuevo", update: "Actualizar", duplicate: "Posible dupli
 
 function ImportWizard({ products, stockTracking, onDone }: { products: Product[]; stockTracking: boolean; onDone: () => Promise<void> }) {
   const [step, setStep] = useState(0);
-  const [source, setSource] = useState<{ name: string; headers: string[]; rows: string[][] } | null>(null);
+  const [source, setSource] = useState<(InventorySource & { name: string }) | null>(null);
+  // Importación diaria: deja cada producto con la existencia del archivo (ajuste auditado).
+  const [syncStock, setSyncStock] = useState(stockTracking);
+  const chunkIds = useRef(new Map<string, string>());
+  const chunkId = (key: string) => { const id = chunkIds.current.get(key) ?? crypto.randomUUID(); chunkIds.current.set(key, id); return id; };
   const [mapping, setMapping] = useState<ReturnType<typeof initialMapping>>({});
   const [selected, setSelected] = useState(new Set<ProductField>(productFields.map(([field]) => field)));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ created: number; updated: number } | null>(null);
+  const [result, setResult] = useState<{ created: number; updated: number; stock: number; missing: number } | null>(null);
   const [reviewed, setReviewed] = useState<ReturnType<typeof reviewInventory>>([]);
   const [attempt, setAttempt] = useState("");
   const [omitted, setOmitted] = useState(new Set<number>());
@@ -212,21 +221,37 @@ function ImportWizard({ products, stockTracking, onDone }: { products: Product[]
   const review = useMemo(() => {
     const fields = { ...mapping };
     if (!stockTracking) { delete fields.stock; delete fields.min_stock; }
-    return reviewInventory(source?.rows ?? [], fields, selected, products);
-  }, [source, mapping, selected, products, stockTracking]);
+    return reviewInventory(source?.rows ?? [], fields, selected, products, stockTracking && syncStock && fields.stock !== undefined);
+  }, [source, mapping, selected, products, stockTracking, syncStock]);
   const shownReview = step === 4 ? reviewed : review;
   const valid = shownReview.filter((r) => (r.status === "new" || r.status === "update") && !omitted.has(r.index));
+  const stockRows = shownReview.filter((r) => r.stock && !omitted.has(r.index));
+  const stockChanges = stockRows.filter((r) => r.stockChange).length;
   const missingColumns = ["code", "name"].some((field) => mapping[field as ProductField] === undefined);
   const mapped = Object.values(mapping).filter((index) => index !== undefined);
   const repeatedColumn = new Set(mapped).size !== mapped.length;
 
   async function execute() {
-    if (!source || !valid.length || busy) return;
+    if (!source || (!valid.length && !stockRows.length) || busy) return;
     setBusy(true); setError("");
     try {
-      const outcome = await rpc<{ created: number; updated: number }>("import_products", {
-        import_id: attempt, filename: source.name, rows: valid.map(({ data, expected }) => ({ data, expected })),
-      });
+      // Se envía por lotes para listados grandes. Cada lote tiene su identificador:
+      // si se corta la conexión, reintentar no duplica lo ya aplicado.
+      const outcome = { created: 0, updated: 0, stock: 0, missing: 0 };
+      const products = valid.map(({ data, expected }) => ({ data, expected }));
+      for (let i = 0; i < products.length; i += 250) {
+        const part = await rpc<{ created: number; updated: number }>("import_products", {
+          import_id: chunkId(attempt + ":productos:" + i), filename: source.name, rows: products.slice(i, i + 250),
+        });
+        outcome.created += part.created; outcome.updated += part.updated;
+      }
+      const stocks = stockRows.map((r) => r.stock!);
+      for (let i = 0; i < stocks.length; i += 1000) {
+        const part = await rpc<{ stock_updated: number; missing: number }>("sync_stock", {
+          import_id: chunkId(attempt + ":existencias:" + i), filename: "Existencias · " + source.name, rows: stocks.slice(i, i + 1000),
+        });
+        outcome.stock += part.stock_updated; outcome.missing += part.missing;
+      }
       setReviewed(review);
       setResult(outcome);
       setStep(4);
@@ -238,18 +263,22 @@ function ImportWizard({ products, stockTracking, onDone }: { products: Product[]
     <h2>Importación de inventario</h2>
     <ol className="steps">{phases.map((phase, i) => <li key={phase} aria-current={i === step ? "step" : undefined}><b>{i + 1}</b> {phase}</li>)}</ol>
     {error && <Notice>{error}</Notice>}
-    {step === 0 && <><p>Selecciona el inventario de a2 u otro sistema. Para Excel se usa la primera hoja. Incluye encabezados y hasta 1.000 registros.</p>
-      <Field label="Archivo de inventario"><input type="file" accept=".csv,.xls,.xlsx" disabled={busy} onChange={async (e) => {
+    {step === 0 && <><p>Selecciona el <b>Listado de artículos en PDF</b> del sistema principal, o un Excel o CSV con encabezados. Para Excel se usa la primera hoja. Hasta {importRowsLimit.toLocaleString("es-VE")} artículos.</p>
+      {stockTracking && <p className="muted">Para la importación diaria, exporta el listado del día y súbelo aquí: se crean los artículos nuevos, se actualizan nombres, códigos y precios, y cada producto queda con la existencia del archivo.</p>}
+      <Field label="Archivo de inventario"><input type="file" accept=".pdf,.csv,.xls,.xlsx" disabled={busy} onChange={async (e) => {
         const file = e.target.files?.[0]; if (!file) return;
         setBusy(true); setError("");
         try {
           const workbook = await readInventory(file);
-          setSource({ name: file.name.slice(0, 255), ...workbook }); setMapping(initialMapping(workbook.headers));
+          setSource({ name: file.name.slice(0, 255), ...workbook }); setMapping(initialMapping(workbook.headers)); chunkIds.current.clear();
           setAttempt(crypto.randomUUID()); setOmitted(new Set()); setStep(1);
         } catch (error) { setError(accessError(error)); } finally { setBusy(false); }
       }} /></Field></>}
     {step === 1 && source && <>
-      <p>Relaciona cada columna. Si tienes precios, usa USD con punto o coma decimal y para vencimientos usa AAAA-MM-DD.</p>
+      <Notice success>{source.rows.length.toLocaleString("es-VE")} artículos leídos de {source.name}{source.issuedAt ? " · listado al " + source.issuedAt : ""}.</Notice>
+      {source.issuedAt && !source.issuedAt.startsWith(localDay().split("-").reverse().join("-")) && <Notice>El listado no es de hoy. Las existencias quedarán como estaban el {source.issuedAt}.</Notice>}
+      {!!source.ignored?.length && <Notice>{source.ignored.length} renglones del PDF no se pudieron leer y se omitirán: {source.ignored.slice(0, 3).join(" · ")}{source.ignored.length > 3 ? "…" : ""}</Notice>}
+      <p>Relaciona cada columna. En el listado del sistema principal, «USD» es el precio de venta; «PMVP» (bolívares) y «COP» se calculan con la tasa y no se importan. Si tienes precios, usa USD con punto o coma decimal y para vencimientos usa AAAA-MM-DD.</p>
       <div className="form-grid">{importFields.map(([field, label]) => <Field key={field} label={label}>
         <select value={mapping[field] ?? ""} onChange={(e) => setMapping({ ...mapping, [field]: e.target.value === "" ? undefined : Number(e.target.value) })}>
           <option value="">Sin asignar</option>{source.headers.map((head, i) => <option key={i} value={i}>{i + 1}. {head || "Sin encabezado"}</option>)}
@@ -265,22 +294,25 @@ function ImportWizard({ products, stockTracking, onDone }: { products: Product[]
           const next = new Set(selected); if (e.target.checked) next.add(field); else next.delete(field); setSelected(next);
         }} /> Actualizar {label.toLowerCase()}</label>)}</div>
       <p>Los productos nuevos sin precio quedan pendientes y fuera de caja hasta que registres un precio en USD.</p>
-      <Notice>{stockTracking ? "Las existencias importadas solo se aplican a productos nuevos. Las diferencias de productos existentes requieren un ajuste de inventario auditado." : "Se importan productos y precios; las columnas de existencias y stock mínimo se omiten."}</Notice>
+      {stockTracking && mapping.stock !== undefined && <label className="check-line"><input type="checkbox" checked={syncStock} onChange={(e) => setSyncStock(e.target.checked)} />
+        <span><b>Actualizar existencias con las del archivo</b><small>Importación diaria: cada producto del archivo queda con su existencia y la diferencia se guarda como ajuste en el historial. Los productos que no están en el archivo no cambian.</small></span></label>}
+      <Notice>{!stockTracking ? "Se importan productos y precios; las columnas de existencias y stock mínimo se omiten." : syncStock && mapping.stock !== undefined ? stockChanges + " productos existentes cambiarán su existencia." : "Las existencias importadas solo se aplican a productos nuevos. Las diferencias de productos existentes requieren un ajuste de inventario auditado."}</Notice>
     </>}
     {(step === 2 || step === 3) && <div className="table-scroll tall"><table>
       <thead><tr>{step === 3 && <th>Aplicar</th>}<th>Fila</th><th>Producto</th><th>Estado</th><th>Detalle</th></tr></thead>
       <tbody>{review.map((r) => <tr key={r.index}>
-        {step === 3 && <td><input type="checkbox" aria-label={"Aplicar fila " + r.index} disabled={busy || !["new", "update"].includes(r.status)}
-          checked={["new", "update"].includes(r.status) && !omitted.has(r.index)} onChange={(e) => {
+        {step === 3 && <td><input type="checkbox" aria-label={"Aplicar fila " + r.index} disabled={busy || (!["new", "update"].includes(r.status) && !r.stockChange)}
+          checked={(["new", "update"].includes(r.status) || Boolean(r.stockChange)) && !omitted.has(r.index)} onChange={(e) => {
             const next = new Set(omitted); if (e.target.checked) next.delete(r.index); else next.add(r.index); setOmitted(next);
           }} /></td>}
-        <td>{r.index}</td><td>{r.code} {r.name}</td><td>{statuses[r.status as keyof typeof statuses]}</td>
+        <td>{r.index}</td><td>{r.code} {r.name}</td><td>{r.status === "skip" && r.stockChange ? "Solo existencia" : statuses[r.status as keyof typeof statuses]}</td>
         <td>{r.problems}{r.changes.map((change) => <small key={change.field}>{change.label} · {change.before || "vacío"} → {change.after || "vacío"}</small>)}
-          {r.heldStock && <small>Existencia propuesta de {r.heldStock} reservada para conciliación.</small>}</td>
+          {r.heldStock && <small>Existencia propuesta de {r.heldStock} reservada para conciliación.</small>}
+          {r.stockChange && <small>Existencia · {r.stockChange.before} → {r.stockChange.after}</small>}</td>
       </tr>)}</tbody></table></div>}
-    {step === 3 && <p>{valid.length} filas seleccionadas. La operación se aplica completa o se revierte si hay un conflicto.</p>}
+    {step === 3 && <p>{valid.length} productos nuevos o con cambios{stockRows.length ? " y " + stockChanges + " existencias por actualizar" : ""}. Cada lote se aplica completo o se revierte si hay un conflicto; si se corta la conexión, vuelve a confirmar sin riesgo de duplicar.</p>}
     {step === 4 && result && <>
-      <Notice success>{result.created} productos nuevos, {result.updated} actualizados y {reviewed.length - result.created - result.updated} omitidos.</Notice>
+      <Notice success>{result.created} productos nuevos, {result.updated} actualizados{stockRows.length ? ", " + result.stock + " existencias actualizadas" : ""} y {reviewed.length - result.created - result.updated} sin cambios de datos.</Notice>
       <p>{reviewed.filter((r) => r.status === "duplicate").length} posibles duplicados y {reviewed.filter((r) => r.status === "error").length} filas con errores.</p>
       <Button variant="outline" onClick={() => void exportTable("resultado-importacion", ["Fila", "Código", "Producto", "Estado", "Errores", "Existencia por conciliar"],
         reviewed.map((r) => [r.index, r.code, r.name, omitted.has(r.index) ? "Omitida" : statuses[r.status as keyof typeof statuses], r.problems, r.heldStock]))}>Descargar resultado</Button>
@@ -288,8 +320,8 @@ function ImportWizard({ products, stockTracking, onDone }: { products: Product[]
     <div className="actions">
       {step > 0 && step < 4 && <Button variant="ghost" disabled={busy} onClick={() => setStep(step - 1)}>Atrás</Button>}
       {step > 0 && step < 3 && <Button disabled={step === 1 && (missingColumns || repeatedColumn)} onClick={() => setStep(step + 1)}>Continuar</Button>}
-      {step === 3 && <Button disabled={busy || !valid.length} onClick={() => void execute()}>{busy ? "Importando…" : "Confirmar importación"}</Button>}
-      {step === 4 && <Button onClick={() => { setResult(null); setSource(null); setReviewed([]); setStep(0); }}>Importar otro archivo</Button>}
+      {step === 3 && <Button disabled={busy || (!valid.length && !stockRows.length)} onClick={() => void execute()}>{busy ? "Importando…" : "Confirmar importación"}</Button>}
+      {step === 4 && <Button onClick={() => { setResult(null); setSource(null); setReviewed([]); setStep(0); chunkIds.current.clear(); }}>Importar otro archivo</Button>}
     </div>
   </section>;
 }

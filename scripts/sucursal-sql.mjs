@@ -9,6 +9,14 @@ import { readFile, readdir, writeFile, mkdir } from "node:fs/promises";
 
 const root = new URL("../supabase/", import.meta.url);
 export const branches = { lagrita: "Farmacia Jauregui" };
+// Ajustes propios de cada sucursal, aplicados al final de su instalación.
+const branchSetup = {
+  // Jauregui lleva el inventario completo con existencias, que se actualizan a diario
+  // con el archivo de su sistema principal (función sync_stock).
+  lagrita: "update lagrita.settings set stock_tracking = true where id;",
+};
+// Nombres de las cuentas de caja de cada sucursal (usuario + número de caja).
+const cashierPrefix = { lagrita: "caja" };
 
 export function translate(sql, schema) {
   return sql
@@ -48,6 +56,8 @@ alter default privileges in schema ${schema} grant all on functions to anon, aut
 alter default privileges in schema ${schema} grant all on sequences to anon, authenticated, service_role;
 
 ${parts.join("\n")}
+-- ===== Ajustes de ${branches[schema]} =====
+${branchSetup[schema] ?? ""}
 commit;
 
 notify pgrst, 'reload schema';
@@ -59,7 +69,9 @@ export async function cashiersSql(schema) {
   return translate(sql, schema)
     .replace(/^-- Ejecuta 202611100006_cajas\.sql primero\.\n/, `-- ${branches[schema]}. Ejecuta primero supabase/sucursales/${schema}.sql.\n`)
     .replace("acceso de FarmaWorld", "acceso de " + branches[schema])
-    .replace("con el valor de SUPABASE_LOGIN_DOMAIN", "con el dominio de acceso de " + branches[schema]);
+    .replace("con el valor de SUPABASE_LOGIN_DOMAIN", "con el dominio de acceso de " + branches[schema])
+    .replace("usuario := 'cajera' || caja;", "usuario := '" + (cashierPrefix[schema] ?? "cajera") + "' || caja;")
+    .replace("Crea cajera1, cajera2 y cajera3", "Crea " + [1, 2, 3].map((n) => (cashierPrefix[schema] ?? "cajera") + n).join(", ").replace(/, (\w+)$/, " y $1"));
 }
 
 export async function outputs() {

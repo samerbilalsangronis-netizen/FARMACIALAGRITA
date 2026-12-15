@@ -13,27 +13,35 @@ En la pantalla de acceso, un selector elige la farmacia antes de ingresar. Las d
 
 Cada farmacia se muestra con su logo y su paleta en toda la app (acceso, menú, barra superior, punto de venta, comprobantes y PDF), así se distingue a simple vista en cuál se está vendiendo. Los colores están definidos como variables en `src/app/styles.css` (`:root` para FarmaWorld y `:root[data-branch="lagrita"]` para Jauregui); los colores de estado (en línea, éxito, avisos) son comunes a las dos.
 
-## SQL pendiente por aplicar en Supabase
+## Pendiente antes de desplegar (lista única)
 
-Ninguna de estas migraciones se ha ejecutado todavía. Aplícalas en **SQL Editor**, en este orden, cuando se publique esta versión:
+Nada de esto se ha hecho todavía. Esta versión está en la rama `sucursal-la-grita-facturas-en-espera` y se publica **una sola vez** al final, para gastar un solo despliegue en Netlify.
 
-| Paso | Archivo | Farmacia | Qué hace |
+**Supabase, en SQL Editor y en este orden:**
+
+| Paso | Archivo o acción | Farmacia | Qué hace |
 | --- | --- | --- | --- |
-| 1 | [supabase/migrations/202612140015_cajeras_sin_montos.sql](supabase/migrations/202612140015_cajeras_sin_montos.sql) | FarmaWorld | Las cajeras dejan de recibir importes en turnos, cierres y panel. Solo ejecuta esta: las 001–014 ya están en producción. |
-| 2 | [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql) | Jauregui | Crea todo el esquema `lagrita` (equivale a 001–015, ya incluye la 015). Una sola vez. |
-| 3 | **Project Settings → Data API → Exposed schemas**: agrega `lagrita` | Jauregui | Publica el esquema para la app. |
-| 4 | Usuarios en Auth + perfil del administrador (ver [Habilitar Farmacia Jauregui](#habilitar-farmacia-jauregui-esquema-lagrita), pasos 4 a 6) | Jauregui | Cuentas propias de Jauregui. |
-| 5 | [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) | Jauregui | Vincula `cajera1` a `cajera3` con las cajas 1 a 3. |
-| 6 | SQL del inventario de Jauregui (se preparará con el archivo de productos) | Jauregui | Carga su catálogo. No uses el de FarmaWorld. |
+| 1 | [202612140015_cajeras_sin_montos.sql](supabase/migrations/202612140015_cajeras_sin_montos.sql) | FarmaWorld | Las cajeras dejan de recibir importes en turnos, cierres y panel. Las 001–014 ya están en producción. |
+| 2 | [202612150016_existencias_desde_archivo.sql](supabase/migrations/202612150016_existencias_desde_archivo.sql) | FarmaWorld | Agrega la importación diaria de existencias. En FarmaWorld, que trabaja sin existencias, queda inactiva. |
+| 3 | [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql) | Jauregui | Crea todo el esquema `lagrita` (001–016) con control de existencias activado. Una sola vez. |
+| 4 | **Project Settings → Data API → Exposed schemas**: agrega `lagrita` | Jauregui | Publica el esquema para la app. |
+| 5 | **Authentication → Users**: `administrador@lagrita.gmail.com`, `caja1@lagrita.gmail.com`, `caja2@…`, `caja3@…`, con **Auto Confirm User** | Jauregui | Cuentas propias de Jauregui (contraseñas distintas de FarmaWorld). |
+| 6 | Perfil del administrador (SQL en [Habilitar Farmacia Jauregui](#habilitar-farmacia-jauregui-esquema-lagrita), paso 6) | Jauregui | Da acceso de administración. |
+| 7 | [lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) con el dominio `lagrita.gmail.com` | Jauregui | Vincula `caja1` a `caja3` con las cajas 1 a 3. |
 
-Cada archivo corre en una sola transacción: si algo falla, no deja cambios a medias. La app funciona antes de aplicar la 015 (la pantalla ya oculta los montos a las cajeras), pero hasta aplicarla el servidor todavía los envía.
+**Netlify:** fusionar la rama en `main` (un solo despliegue). Después, si se quiere, cambiar el nombre del enlace (ver [Cambiar el enlace](#cambiar-el-enlace-a-farmacia-la-grita)).
+
+**Después del despliegue:** en Jauregui, entrar como `administrador`, registrar la tasa del día, importar el **Listado de artículos** en PDF del sistema principal y preparar cada caja con **Recordar este equipo**.
+
+Cada archivo SQL corre en una sola transacción: si algo falla, no deja cambios a medias. Falta el RIF de Jauregui (`src/lib/branches.ts`).
 
 ## Funciones
 
 - **Punto de venta** con cobros en USD, Bs. (VES) y pesos (COP), pagos mixtos y cálculo del cambio en la moneda de cada pago.
 - **Facturas en espera**: permite pausar una factura sin cobrarla (por ejemplo, si el cliente quiere agregar algo o el punto de venta no responde), atender a otro cliente y retomarla después.
 - **Funcionamiento sin conexión**: la app se instala en el dispositivo. El catálogo, la tasa, las ventas pendientes y las facturas en espera quedan cifrados en el navegador y se sincronizan al volver la red.
-- **Catálogo con precio por costo**: el precio de venta se calcula desde el costo y un porcentaje de ganancia general. Las existencias no se controlan.
+- **Catálogo**: en FarmaWorld el precio se calcula desde el costo y un porcentaje de ganancia general, sin existencias. En Jauregui el inventario completo (código interno, código de barras, clase, precio y existencias) se importa a diario desde el sistema principal.
+- **Lista de precios del día**: PDF o Excel con cada artículo en bolívares, dólares y pesos según la tasa registrada. Funciona también sin conexión.
 - **Turnos y cierres diarios** de las cajas 1, 2 y 3 y de Administración, con PDF por turno y consolidado.
 - **Historial de ventas** con anulaciones autorizadas por administración, **pendientes fiscales**, **reportes** y **clientes**.
 - **Montos solo para administración**: las cajeras ven cuántas ventas hicieron y qué productos y unidades vendieron, pero no totales, cobros por moneda, descuentos, reportes ni PDF de cierre. Sí ven los precios en el punto de venta y el comprobante de cada venta para atender al cliente.
@@ -60,26 +68,27 @@ Una factura en espera no es una venta: no se envía al servidor, no aparece en e
    values ('UUID_COPIADO_DE_AUTH', 'administrador', 'admin');
    ```
 
-4. Para las cajas, crea `cajera1`, `cajera2` y `cajera3` en Auth, escribe el dominio en [supabase/configurar_cajas.sql](supabase/configurar_cajas.sql) y ejecútalo.
+4. Para las cajas, crea `cajera1`, `cajera2` y `cajera3` en Auth (en producción se usan `caja1` a `caja3`, vinculadas a mano), escribe el dominio en [supabase/configurar_cajas.sql](supabase/configurar_cajas.sql) y ejecútalo.
 
 ## Habilitar Farmacia Jauregui (esquema `lagrita`)
 
 FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos en los esquemas `lagrita` y `lagrita_private`.
 
 1. Publica primero esta versión de la app. Mientras Jauregui no esté habilitada, la app muestra «Farmacia Jauregui aún no está habilitada en el servidor» al intentar ingresar.
-2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de Jauregui, equivalentes a las migraciones 001 a 015, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
+2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de Jauregui, equivalentes a las migraciones 001 a 016 y con control de existencias, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
 3. En **Project Settings → Data API → Exposed schemas**, agrega `lagrita` y guarda.
 4. Elige el dominio de acceso de Jauregui. Por defecto es `lagrita.` seguido de `SUPABASE_LOGIN_DOMAIN` (por ejemplo, `lagrita.tu-dominio-de-acceso`). Para usar otro, define `SUPABASE_LOGIN_DOMAIN_LAGRITA` en Netlify (Builds y Functions) y vuelve a desplegar.
-5. En **Authentication → Users**, crea las cuentas de Jauregui con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Por ejemplo, `administrador@lagrita.tu-dominio-de-acceso` y `cajera1@…` a `cajera3@…`.
+5. En **Authentication → Users**, crea las cuentas de Jauregui con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Con el dominio actual: `administrador@lagrita.gmail.com` y `caja1@lagrita.gmail.com` a `caja3@lagrita.gmail.com`. Marca **Auto Confirm User**; a esas direcciones no llega correo y no hace falta.
 6. Crea el perfil del administrador en el esquema de Jauregui:
 
    ```sql
    insert into lagrita.profiles (id, username, role)
-   values ('UUID_COPIADO_DE_AUTH', 'administrador', 'admin');
+   select id, 'administrador', 'admin' from auth.users
+   where lower(email) = 'administrador@lagrita.gmail.com';
    ```
 
-7. Escribe el dominio en [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) y ejecútalo para vincular las cajas 1, 2 y 3.
-8. Ingresa como administrador de Jauregui y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego carga el inventario de Jauregui (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld.
+7. Escribe el dominio en [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) y ejecútalo para vincular `caja1`, `caja2` y `caja3` con las cajas 1, 2 y 3.
+8. Ingresa como administrador de Jauregui y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego registra la tasa del día e importa el **Listado de artículos** del sistema principal (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld. Jauregui trabaja con control de existencias.
 9. Cada cajera elige **Farmacia Jauregui** en el acceso, inicia su turno y prepara su dispositivo, igual que en FarmaWorld.
 
 El logo (`public/jauregui-logo.jpeg`, 1280 × 539) es la versión horizontal del manual de marca, redibujada en vector con la tipografía libre Outfit en lugar de Sofia Pro. Si tienes el archivo original, reemplázalo con la misma proporción. Escribe el RIF en `src/lib/branches.ts`; mientras esté vacío, los comprobantes y PDF no lo muestran. El nombre «Farmacia La Grita» que la base trae por defecto se muestra como «Farmacia Jauregui»; en **Configuración** se puede escribir otro nombre.
@@ -159,9 +168,22 @@ En **Historial de ventas → Anular factura**, la app verifica primero el estado
 
 ## Importación de inventario
 
-Desde **Inventario**, administración puede importar archivos CSV, XLS o XLSX de hasta 1.000 filas y 3 MB. La primera fila son los encabezados y en Excel se lee la primera hoja. Asigna las columnas de código interno, nombre y precio en USD. Usa punto o coma decimal sin separador de miles y fechas AAAA-MM-DD. En Excel, guarda los códigos con ceros iniciales como texto. El asistente identifica cada producto por su código, señala conflictos de código o de código de barras y muestra las diferencias antes de aplicar cambios. Las cantidades de los archivos se ignoran.
+Desde **Inventario → Importar archivo**, administración importa:
+
+- El **Listado de artículos en PDF** que genera el sistema principal de Jauregui (columnas C. Art, Descripción, PMVP, USD, COP, Exist., Cod. Barra y Clase). La app lee el texto del PDF, sin escanearlo; si un renglón no se puede leer, lo avisa y lo omite.
+- Archivos **Excel (XLS, XLSX) o CSV** con encabezados. Si la tabla empieza más abajo, se toma como encabezado la primera fila que tenga una columna de código.
+
+Hasta 5.000 artículos por archivo. Las columnas se reconocen solas (C. Art → código interno, Descripción → nombre, USD → precio, Exist. → existencias, Cod. Barra → código de barras, Clase → categoría) y se pueden corregir. «PMVP» (bolívares) y «COP» no se importan: se calculan con la tasa del día. Se aceptan importes como `4.575,66`, `4,87` o `1,234.50`. El asistente identifica cada producto por su código interno, señala conflictos de código o de código de barras y muestra las diferencias antes de aplicar.
+
+**Importación diaria de existencias (Jauregui).** Con la casilla **Actualizar existencias con las del archivo**, cada producto del archivo queda con la existencia del listado y la diferencia se guarda como ajuste en **Historial**. Los productos que no están en el archivo no cambian. Rutina sugerida: cada mañana, al encender el sistema principal, exportar el listado y subirlo. Las ventas que se hagan aquí durante un apagón descuentan existencias en esta app; regístralas también en el sistema principal para que el listado del día siguiente las refleje. Si el listado no es del día, el asistente lo advierte. El envío se hace por lotes; si se corta la conexión, se puede volver a confirmar sin duplicar.
+
+En FarmaWorld, que trabaja sin existencias, las columnas de existencias se ignoran.
 
 Cada farmacia importa su propio catálogo, ingresando con su cuenta de administración. Para cargas grandes también se puede preparar un script SQL contra el esquema de la farmacia (`lagrita.products` para Jauregui).
+
+## Lista de precios del día
+
+En **Inventario → Lista de precios** (administración), la app arma la lista de los artículos activos con precio, ordenada por descripción, con el precio en bolívares (PMVP), dólares y pesos según la **tasa registrada** en Configuración, más existencias, código de barras y clase. Se descarga en PDF (con fecha, hora y tasa en cada página) o en Excel, y funciona sin conexión con el catálogo del dispositivo. Para otra tasa, regístrala primero en Configuración. La opción **Solo artículos con existencia** deja fuera los agotados.
 
 ## Validación
 
@@ -191,5 +213,6 @@ Cada farmacia importa su propio catálogo, ingresando con su cuenta de administr
 | 013 | Panel por turno completo |
 | 014 | Pendientes compartidos entre equipos, anulaciones autorizadas y sesión local sin bloqueo por inactividad. Aplicada en producción el 19 de noviembre de 2026 |
 | 015 | Cajeras sin montos: turnos, cierres y panel devuelven a las cajeras solo ventas, unidades y productos. **Pendiente de aplicar** |
+| 016 | Existencias diarias desde el archivo del sistema principal (`sync_stock`), solo con control de existencias. **Pendiente de aplicar** |
 
 Para Jauregui, todas se aplican juntas con `supabase/sucursales/lagrita.sql`. Las facturas en espera y **Recordar este equipo** no requieren migración: se guardan solo en el dispositivo.

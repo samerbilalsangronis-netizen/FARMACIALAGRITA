@@ -1,5 +1,5 @@
 -- Farmacia Jauregui. Ejecuta primero supabase/sucursales/lagrita.sql.
--- Crea cajera1, cajera2 y cajera3 en Authentication > Users con el dominio de
+-- Crea caja1, caja2 y caja3 en Authentication > Users con el dominio de
 -- acceso de Farmacia Jauregui, correo confirmado y contraseñas privadas y distintas.
 -- Completa el dominio debajo con el dominio de acceso de Farmacia Jauregui, sin @.
 
@@ -15,7 +15,7 @@ declare
 begin
   if dominio = '' then raise exception 'Indica el dominio de acceso de Farmacia Jauregui'; end if;
   for caja in 1..3 loop
-    usuario := 'cajera' || caja;
+    usuario := 'caja' || caja;
     select id into cuenta from auth.users where lower(email) = usuario || '@' || dominio;
     if cuenta is null then raise exception 'Falta crear la cuenta % en Supabase Auth', usuario; end if;
     insert into lagrita.profiles(id,username,role,active,register_no)

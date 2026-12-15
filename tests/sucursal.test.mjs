@@ -24,8 +24,8 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated;
     insert into auth.users values('${fwAdmin}','administrador@fw.test'),('${fwCashier}','cajera1@fw.test'),
-      ('${lgAdmin}','administrador@lagrita.fw.test'),('${lgCashier}','cajera1@lagrita.fw.test'),
-      (gen_random_uuid(),'cajera2@lagrita.fw.test'),(gen_random_uuid(),'cajera3@lagrita.fw.test');`);
+      ('${lgAdmin}','administrador@lagrita.fw.test'),('${lgCashier}','caja1@lagrita.fw.test'),
+      (gen_random_uuid(),'caja2@lagrita.fw.test'),(gen_random_uuid(),'caja3@lagrita.fw.test');`);
   const dir = new URL("../supabase/migrations/", import.meta.url);
   for (const name of (await readdir(dir)).sort()) await db.exec(await readFile(new URL(name, dir), "utf8"));
   await db.exec(`insert into public.profiles(id,username,role) values('${fwAdmin}','administrador','admin');
@@ -47,9 +47,21 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
   let catalog = await rpc("lagrita.catalog()");
   assert.equal(catalog.products.length, 0, "La Grita empieza sin el inventario de FarmaWorld");
   assert.equal(catalog.settings.pharmacy_name, "Farmacia La Grita");
-  assert.equal(catalog.settings.stock_tracking, false);
+  assert.equal(catalog.settings.stock_tracking, true, "Jauregui lleva existencias");
   const product = await rpc("lagrita.save_simple_product($1)", [{ name: "Producto de La Grita", net_cost: "4", expected_markup: 25 }]);
   await rpc("lagrita.set_rate(250,4000,'Prueba')");
+  // Importación diaria: productos del listado y luego existencias absolutas desde el mismo archivo.
+  const listing = [{ data: { code: "105234", name: "HONG-SAN CREMA VAG X 30 G", price: "4.87", stock: "2", barcode: "7592074004853", category: "411" }, expected: null }];
+  assert.deepEqual(await rpc("lagrita.import_products($1,$2,$3)", [crypto.randomUUID(), "listado.pdf", listing]), { created: 1, updated: 0 });
+  assert.equal(await rpc("(select stock from lagrita.products where code = '105234')"), 2);
+  const syncId = crypto.randomUUID();
+  const stockRows = [{ code: "105234", stock: "5" }, { code: "NO-EXISTE", stock: "1" }];
+  const synced = await rpc("lagrita.sync_stock($1,$2,$3)", [syncId, "listado.pdf", stockRows]);
+  assert.equal(synced.stock_updated, 1); assert.equal(synced.missing, 1);
+  assert.deepEqual(await rpc("lagrita.sync_stock($1,$2,$3)", [syncId, "listado.pdf", stockRows]), synced, "reintento idempotente");
+  assert.equal(await rpc("(select stock from lagrita.products where code = '105234')"), 5);
+  assert.equal(await rpc("(select count(*)::int from lagrita.inventory_movements where kind = 'adjustment' and delta = 3)"), 1);
+  await assert.rejects(rpc("lagrita.sync_stock($1,$2,$3)", [crypto.randomUUID(), "x", [{ code: "105234", stock: "-1" }]]), /Existencia inválida/);
   // Una cuenta de una farmacia no tiene perfil ni permisos en la otra.
   await assert.rejects(rpc("public.catalog()"));
   const visible = await db.query("select count(*)::int n from public.products").then((r) => r.rows[0].n, () => 0);
@@ -78,6 +90,7 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
   assert.deepEqual(catalog.products.map((p) => p.code), ["FW-1"]);
   assert.equal(await rpc("(select count(*)::int from public.sales)"), 0);
   await assert.rejects(rpc("lagrita.catalog()"));
+  await assert.rejects(rpc("public.sync_stock($1,$2,$3)", [crypto.randomUUID(), "x", [{ code: "FW-1", stock: "3" }]]), /sin control de existencias/);
 
   await db.exec("reset role");
   assert.equal(await rpc("(select count(*)::int from lagrita.sales)"), 1);
