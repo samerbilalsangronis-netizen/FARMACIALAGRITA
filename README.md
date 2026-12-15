@@ -7,7 +7,7 @@ La app se instala como **Farmacia La Grita** y atiende a dos farmacias de la mis
 | Farmacia | Esquema en Supabase | Usuarios de acceso | Colores |
 | --- | --- | --- | --- |
 | **FarmaWorld San Gerardo C.A.** | `public` | `usuario@SUPABASE_LOGIN_DOMAIN` | Azul `#0b2a8a` y cian `#00a8d8` |
-| **Farmacia Jauregui** (La Grita) | `lagrita` | `usuario@SUPABASE_LOGIN_DOMAIN_LAGRITA` (por defecto `usuario@lagrita.<SUPABASE_LOGIN_DOMAIN>`) | Verde `#206733` y naranja `#f15722` |
+| **Farmacia Jauregui** (La Grita) | `lagrita` | `usuario@jauregui.<SUPABASE_LOGIN_DOMAIN>` (hoy `caja1@jauregui.gmail.com`) | Verde `#206733` y naranja `#f15722` |
 
 En la pantalla de acceso, un selector elige la farmacia antes de ingresar. Las dos comparten el enlace, la app y el proyecto de Supabase, pero cada una tiene sus propios productos, precios, tasas, clientes, ventas, turnos, cierres, configuración y cuentas de caja y de administración. Una cuenta de una farmacia no puede ingresar ni consultar datos de la otra. En cada dispositivo, la sesión y los datos sin conexión de cada farmacia se guardan por separado.
 
@@ -25,9 +25,9 @@ Nada de esto se ha hecho todavía. Esta versión está en la rama `sucursal-la-g
 | 2 | [202612150016_existencias_desde_archivo.sql](supabase/migrations/202612150016_existencias_desde_archivo.sql) | FarmaWorld | Agrega la importación diaria de existencias. En FarmaWorld, que trabaja sin existencias, queda inactiva. |
 | 3 | [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql) | Jauregui | Crea todo el esquema `lagrita` (001–016) con control de existencias activado. Una sola vez. |
 | 4 | **Project Settings → Data API → Exposed schemas**: agrega `lagrita` | Jauregui | Publica el esquema para la app. |
-| 5 | **Authentication → Users**: `administrador@lagrita.gmail.com`, `caja1@lagrita.gmail.com`, `caja2@…`, `caja3@…`, con **Auto Confirm User** | Jauregui | Cuentas propias de Jauregui (contraseñas distintas de FarmaWorld). |
+| 5 | **Authentication → Users**: `administrador@jauregui.gmail.com`, `caja1@jauregui.gmail.com`, `caja2@jauregui.gmail.com`, `caja3@jauregui.gmail.com`, con **Auto Confirm User** | Jauregui | Cuentas propias de Jauregui (contraseñas distintas de FarmaWorld). |
 | 6 | Perfil del administrador (SQL en [Habilitar Farmacia Jauregui](#habilitar-farmacia-jauregui-esquema-lagrita), paso 6) | Jauregui | Da acceso de administración. |
-| 7 | [lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) con el dominio `lagrita.gmail.com` | Jauregui | Vincula `caja1` a `caja3` con las cajas 1 a 3. |
+| 7 | [lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) con el dominio `jauregui.gmail.com` | Jauregui | Vincula `caja1` a `caja3` con las cajas 1 a 3. |
 
 **Netlify:** fusionar la rama en `main` (un solo despliegue). Después, si se quiere, cambiar el nombre del enlace (ver [Cambiar el enlace](#cambiar-el-enlace-a-farmacia-la-grita)).
 
@@ -77,17 +77,17 @@ FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos e
 1. Publica primero esta versión de la app. Mientras Jauregui no esté habilitada, la app muestra «Farmacia Jauregui aún no está habilitada en el servidor» al intentar ingresar.
 2. En **SQL Editor**, ejecuta **una sola vez** [supabase/sucursales/lagrita.sql](supabase/sucursales/lagrita.sql). Crea las tablas, funciones y permisos de Jauregui, equivalentes a las migraciones 001 a 016 y con control de existencias, con catálogo, ventas y clientes vacíos. Si el esquema ya existe, el script se detiene sin cambiar nada.
 3. En **Project Settings → Data API → Exposed schemas**, agrega `lagrita` y guarda.
-4. Elige el dominio de acceso de Jauregui. Por defecto es `lagrita.` seguido de `SUPABASE_LOGIN_DOMAIN` (por ejemplo, `lagrita.tu-dominio-de-acceso`). Para usar otro, define `SUPABASE_LOGIN_DOMAIN_LAGRITA` en Netlify (Builds y Functions) y vuelve a desplegar.
-5. En **Authentication → Users**, crea las cuentas de Jauregui con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Con el dominio actual: `administrador@lagrita.gmail.com` y `caja1@lagrita.gmail.com` a `caja3@lagrita.gmail.com`. Marca **Auto Confirm User**; a esas direcciones no llega correo y no hace falta.
+4. El dominio de acceso de Jauregui es `jauregui.` seguido de `SUPABASE_LOGIN_DOMAIN`; con el valor actual, `jauregui.gmail.com`. No hay que configurar nada en Netlify. Solo para usar otro dominio, define `SUPABASE_LOGIN_DOMAIN_JAUREGUI` (Builds y Functions) y vuelve a desplegar.
+5. En **Authentication → Users**, crea las cuentas de Jauregui con ese dominio, el correo confirmado y contraseñas distintas de las de FarmaWorld. Con el dominio actual: `administrador@jauregui.gmail.com` y `caja1@jauregui.gmail.com` a `caja3@jauregui.gmail.com`. Marca **Auto Confirm User**; a esas direcciones no llega correo y no hace falta.
 6. Crea el perfil del administrador en el esquema de Jauregui:
 
    ```sql
    insert into lagrita.profiles (id, username, role)
    select id, 'administrador', 'admin' from auth.users
-   where lower(email) = 'administrador@lagrita.gmail.com';
+   where lower(email) = 'administrador@jauregui.gmail.com';
    ```
 
-7. Escribe el dominio en [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) y ejecútalo para vincular `caja1`, `caja2` y `caja3` con las cajas 1, 2 y 3.
+7. Escribe el dominio (`jauregui.gmail.com`) en [supabase/sucursales/lagrita_configurar_cajas.sql](supabase/sucursales/lagrita_configurar_cajas.sql) y ejecútalo para vincular `caja1`, `caja2` y `caja3` con las cajas 1, 2 y 3.
 8. Ingresa como administrador de Jauregui y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego registra la tasa del día e importa el **Listado de artículos** del sistema principal (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld. Jauregui trabaja con control de existencias.
 9. Cada cajera elige **Farmacia Jauregui** en el acceso, inicia su turno y prepara su dispositivo, igual que en FarmaWorld.
 
@@ -113,7 +113,7 @@ El repositorio incluye `netlify.toml` y `.nvmrc` (Node 24, adaptador de Next.js)
 | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto de Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable del proyecto |
 | `SUPABASE_LOGIN_DOMAIN` | Dominio de acceso de FarmaWorld, sin @ |
-| `SUPABASE_LOGIN_DOMAIN_LAGRITA` | Opcional. Dominio de acceso de Jauregui, sin @ |
+| `SUPABASE_LOGIN_DOMAIN_JAUREGUI` | Opcional. Otro dominio de acceso para Jauregui, sin @ (por defecto `jauregui.` + `SUPABASE_LOGIN_DOMAIN`) |
 
 Habilita las variables para Builds y Functions y vuelve a desplegar después de cambiarlas. La app necesita solo la clave publicable: no publiques contraseñas ni la clave `service_role`. La insignia «Powered by Netlify» se desactivó desde **Project configuration → General**.
 

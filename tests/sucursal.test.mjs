@@ -24,8 +24,8 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated;
     insert into auth.users values('${fwAdmin}','administrador@fw.test'),('${fwCashier}','cajera1@fw.test'),
-      ('${lgAdmin}','administrador@lagrita.fw.test'),('${lgCashier}','caja1@lagrita.fw.test'),
-      (gen_random_uuid(),'caja2@lagrita.fw.test'),(gen_random_uuid(),'caja3@lagrita.fw.test');`);
+      ('${lgAdmin}','administrador@jauregui.fw.test'),('${lgCashier}','caja1@jauregui.fw.test'),
+      (gen_random_uuid(),'caja2@jauregui.fw.test'),(gen_random_uuid(),'caja3@jauregui.fw.test');`);
   const dir = new URL("../supabase/migrations/", import.meta.url);
   for (const name of (await readdir(dir)).sort()) await db.exec(await readFile(new URL(name, dir), "utf8"));
   await db.exec(`insert into public.profiles(id,username,role) values('${fwAdmin}','administrador','admin');
@@ -38,7 +38,7 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
   await db.exec("rollback");
   assert.equal((await db.query("select count(*)::int n from public.products")).rows[0].n, before);
   await db.exec(`insert into lagrita.profiles(id,username,role) values('${lgAdmin}','administrador','admin')`);
-  await db.exec(files["sucursales/lagrita_configurar_cajas.sql"].replace("= '';", "= 'lagrita.fw.test';"));
+  await db.exec(files["sucursales/lagrita_configurar_cajas.sql"].replace("= '';", "= 'jauregui.fw.test';"));
 
   const as = async (id) => { await db.exec("reset role"); await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id]); await db.exec("set role authenticated"); };
   const rpc = async (expr, args = []) => (await db.query("select " + expr + " as r", args)).rows[0].r;

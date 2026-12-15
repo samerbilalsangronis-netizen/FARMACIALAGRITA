@@ -4,7 +4,7 @@ const userId = "7a9e5d0c-31b4-4a8f-9d6e-5c2b1a0f9e81";
 const rateId = "c3f1a2b4-5d6e-4f70-8a91-b2c3d4e5f607";
 const issuedAt = new Date().toISOString();
 const profile = { id: userId, username: "cajera1", role: "cashier", active: true };
-const user = { id: userId, aud: "authenticated", email: "cajera1@lagrita.accounts.example.com", app_metadata: {}, user_metadata: {} };
+const user = { id: userId, aud: "authenticated", email: "cajera1@jauregui.accounts.example.com", app_metadata: {}, user_metadata: {} };
 const jwt = [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
   Buffer.from(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 7200 })).toString("base64url"), "fixture"].join(".");
 const product = (id: string, price: string, code: string, name: string, cost: number) =>

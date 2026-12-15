@@ -12,7 +12,9 @@ const credentials = z.object({
 // Cada farmacia tiene sus propias cuentas en Supabase Auth, con un dominio de acceso distinto.
 function loginDomain(pharmacy: keyof typeof branches, base: string) {
   if (pharmacy === "farmaworld") return base;
-  return process.env.SUPABASE_LOGIN_DOMAIN_LAGRITA?.trim() || "lagrita." + base;
+  // Cuentas de Jauregui: usuario@jauregui.<dominio de FarmaWorld>, por ejemplo caja1@jauregui.gmail.com.
+  // SUPABASE_LOGIN_DOMAIN_LAGRITA se acepta por compatibilidad con la configuración anterior.
+  return process.env.SUPABASE_LOGIN_DOMAIN_JAUREGUI?.trim() || process.env.SUPABASE_LOGIN_DOMAIN_LAGRITA?.trim() || "jauregui." + base;
 }
 
 export async function POST(request: Request) {

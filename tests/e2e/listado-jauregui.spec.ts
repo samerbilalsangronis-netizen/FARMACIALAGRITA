@@ -4,7 +4,7 @@ import { jsPDF } from "jspdf";
 const userId = "8e9f0a1b-2c3d-4e4f-9a5b-6c7d8e9f0a1b";
 const issuedAt = new Date().toISOString();
 const profile = { id: userId, username: "administrador", role: "admin", active: true };
-const user = { id: userId, aud: "authenticated", email: "administrador@lagrita.accounts.example.com", app_metadata: {}, user_metadata: {} };
+const user = { id: userId, aud: "authenticated", email: "administrador@jauregui.accounts.example.com", app_metadata: {}, user_metadata: {} };
 const jwt = [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
   Buffer.from(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 7200 })).toString("base64url"), "fixture"].join(".");
 const existing = { id: "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", price_id: "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e", code: "105234", barcode: "7592074004853",
