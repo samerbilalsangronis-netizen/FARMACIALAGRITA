@@ -10,7 +10,7 @@ const jwt = [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString(
 const product = (id: string, price: string, code: string, name: string, cost: number) =>
   ({ id, price_id: price, code, barcode: null, name, price: cost, stock: 0, presentation: "Caja", strength: "", active: true, min_stock: 0, updated_at: issuedAt });
 const catalog = {
-  settings: { pharmacy_name: "Farmacia La Grita", address: "La Grita, Táchira", phone: "", offline_hours: 24, rate_hours: 24, stale_policy: "confirm", stock_tracking: false },
+  settings: { pharmacy_name: "Farmacia La Grita", address: "La Grita, Táchira", phone: "", offline_hours: 24, rate_hours: 24, stale_policy: "confirm", stock_tracking: true },
   rate: { id: rateId, ves: 250, cop: 4000, created_at: issuedAt },
   methods: [{ code: "cash", label: "Efectivo" }],
   products: [
@@ -74,6 +74,9 @@ test("La Grita usa su esquema y sus cuentas, y las facturas en espera se retoman
   // Primer cliente: el pago no pasa y la factura queda en espera.
   await page.getByRole("button", { name: "Añadir Loratadina" }).click();
   await page.getByRole("button", { name: "Agregar una unidad de Loratadina" }).click();
+  // Sin existencia registrada se vende igual: la importación diaria la corrige.
+  await expect(page.getByText("Sin existencia registrada").first()).toBeVisible();
+  await expect(page.getByText("Existencia registrada: 0. Se vende igual y se ajusta con la importación diaria.")).toBeVisible();
   await page.getByRole("button", { name: "Pausar factura" }).click();
   const held = page.getByRole("region", { name: "Facturas en espera" });
   await expect(held.getByRole("heading", { name: "Facturas en espera (1)" })).toBeVisible();

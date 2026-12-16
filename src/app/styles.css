@@ -282,3 +282,4 @@ td .pill{white-space:nowrap}
 .check-line input{width:20px;height:20px;min-height:0;margin-top:2px;accent-color:var(--brand)}
 .check-line span{display:grid;gap:2px}
 .check-line small{color:var(--muted)}
+.no-stock{color:var(--warn);font-weight:600}

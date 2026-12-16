@@ -67,7 +67,7 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
   const stale = Boolean(rate && local && op.wallClock() - Date.parse(rate.created_at) > local.grant.rate_hours * 3_600_000);
   const foreign = payments.some((p) => p.currency !== "USD");
   const localExpired = local ? expired(local) : false;
-  const invalidCart = Object.keys(cart).length !== lines.length || lines.some((p) => p.quantity > 10000 || (stockTracking && p.stock < p.quantity));
+  const invalidCart = Object.keys(cart).length !== lines.length || lines.some((p) => p.quantity > 10000);
   const settledPayments = paymentsWithEstimatedChange(payments, total.toFixed(2), rate);
   const paymentValues = settledPayments.map((line) => {
     try { return new decimal(paymentValue(line, rate).usd); } catch { return new decimal(0); }
@@ -88,7 +88,7 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
   function change(p: Product, delta: number) {
     if (p.price === null || p.price <= 0 || p.price_id === null) { setError("El producto está pendiente de precio."); return; }
     const quantity = (cart[p.id] ?? 0) + delta;
-    if (delta > 0 && (quantity > 10000 || (stockTracking && quantity > p.stock))) return;
+    if (delta > 0 && quantity > 10000) return;
     draft.current = null;
     setCart((previous) => {
       const next = { ...previous };
@@ -243,8 +243,8 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
         <div className="product-list">
           {shown.slice(0, visibleCount).map((p) => <div className="product-row" key={p.id}>
             <div><strong>{p.name}</strong><small>{[p.code, p.presentation, p.strength].filter(Boolean).join(" · ")}</small></div>
-            <div className="product-price"><strong>{p.price === null || p.price <= 0 || p.price_id === null ? <span className="pill warning">Pendiente de precio</span> : money(p.price)}</strong>{stockTracking && <small>{Math.max(0, p.stock)} disponibles</small>}</div>
-            <Button aria-label={"Añadir " + p.name} variant="outline" className="icon-button" disabled={busy || p.price === null || p.price <= 0 || p.price_id === null || (cart[p.id] ?? 0) >= 10000 || (stockTracking && p.stock <= (cart[p.id] ?? 0))} onClick={() => change(p, 1)}><Plus size={18} /></Button>
+            <div className="product-price"><strong>{p.price === null || p.price <= 0 || p.price_id === null ? <span className="pill warning">Pendiente de precio</span> : money(p.price)}</strong>{stockTracking && (p.stock > 0 ? <small>{p.stock} disponibles</small> : <small className="no-stock">Sin existencia registrada</small>)}</div>
+            <Button aria-label={"Añadir " + p.name} variant="outline" className="icon-button" disabled={busy || p.price === null || p.price <= 0 || p.price_id === null || (cart[p.id] ?? 0) >= 10000} onClick={() => change(p, 1)}><Plus size={18} /></Button>
           </div>)}
         </div>
         {shown.length > visibleCount && <div className="stack"><p className="muted">Se muestran {visibleCount} de {shown.length} productos. Puedes buscar por nombre o mostrar más.</p><Button variant="outline" onClick={() => setVisibleCount((n) => n + 50)}>Mostrar más productos</Button></div>}
@@ -253,11 +253,12 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
         <div className="section-title"><div><h2>{resumed.current ? "Factura retomada" : "Venta actual"}</h2><p>{lines.length} productos distintos</p></div><ShoppingCart size={22} /></div>
         {!lines.length && <Empty>Agrega un medicamento para empezar.</Empty>}
         {lines.map((p) => <div className="cart-line" key={p.id}>
-          <div><strong>{p.name}</strong><small>{cartPrice(String(p.price))} por unidad</small></div>
+          <div><strong>{p.name}</strong><small>{cartPrice(String(p.price))} por unidad</small>
+            {stockTracking && p.stock < p.quantity && <small className="no-stock">Existencia registrada: {Math.max(0, p.stock)}. Se vende igual y se ajusta con la importación diaria.</small>}</div>
           <div className="quantity">
             <Button aria-label={"Quitar una unidad de " + p.name} className="icon-button" variant="ghost" disabled={busy} onClick={() => change(p, -1)}><CircleMinus size={18} /></Button>
             {p.quantity}
-            <Button aria-label={"Agregar una unidad de " + p.name} className="icon-button" variant="ghost" disabled={busy || p.quantity >= 10000 || (stockTracking && p.stock <= p.quantity)} onClick={() => change(p, 1)}><Plus size={18} /></Button>
+            <Button aria-label={"Agregar una unidad de " + p.name} className="icon-button" variant="ghost" disabled={busy || p.quantity >= 10000} onClick={() => change(p, 1)}><Plus size={18} /></Button>
           </div>
           <strong>{cartPrice(new decimal(p.price).times(p.quantity).toFixed(2))}</strong>
         </div>)}

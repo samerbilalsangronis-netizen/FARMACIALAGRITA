@@ -4,7 +4,7 @@ const importProductSchema = productSchema.extend({ price: productSchema.shape.pr
 
 type Mapping = Partial<Record<ProductField, number>>;
 const aliases: Partial<Record<ProductField, string[]>> = {
-  code: ["codigo", "codigo interno", "sku", "referencia", "cod", "code", "c art", "cod art", "codigo articulo", "articulo codigo"],
+  code: ["codigo", "codigo interno", "sku", "referencia", "cod", "code", "c art", "cod art", "cod int", "codigo int", "cod interno", "codigo articulo", "articulo codigo"],
   barcode: ["codigo de barras", "codigo de barra", "cod barra", "cod barras", "ean", "barcode"],
   name: ["nombre", "descripcion", "producto", "articulo", "name"], ingredient: ["principio activo", "ingrediente"],
   strength: ["concentracion"], presentation: ["presentacion", "formato"], category: ["categoria", "grupo", "clase"],
@@ -82,7 +82,8 @@ function normalizedValue(field: ProductField, value: string) {
     // Existencias negativas o con decimales del sistema principal se redondean hacia abajo y nunca bajan de cero.
     return Number.isFinite(amount) ? String(Math.max(0, Math.floor(amount))) : value;
   }
-  return value;
+  // El programa principal deja espacios al inicio y dobles en los nombres y códigos de barra.
+  return value.replace(/\s+/g, " ").trim();
 }
 
 export function reviewInventory(rows: string[][], mapping: Mapping, selected: Set<ProductField>, products: Product[], syncStock = false) {
@@ -105,14 +106,19 @@ export function reviewInventory(rows: string[][], mapping: Mapping, selected: Se
   return raw.map((values, i) => {
     const existing = values.code ? byCode.get(values.code) : undefined;
     const claimed = values.barcode ? byBarcode.get(values.barcode) : undefined;
-    const repeated = Boolean((values.code && (codeCount.get(values.code) ?? 0) > 1) ||
-      (values.barcode && (barcodeCount.get(values.barcode) ?? 0) > 1) || (claimed && claimed.id !== existing?.id));
+    const repeated = Boolean(values.code && (codeCount.get(values.code) ?? 0) > 1);
+    // Un código de barras repetido en el archivo o de otro producto no impide importar el artículo:
+    // entra sin ese código de barras y se avisa en la revisión.
+    const droppedBarcode = values.barcode && ((barcodeCount.get(values.barcode) ?? 0) > 1 || (claimed && claimed.id !== existing?.id)) ? values.barcode : null;
+    if (droppedBarcode) delete values.barcode;
     const changes = productFields.flatMap(([field, label]) => {
       const incoming = values[field];
       if (field === "price" && existing?.net_cost != null) return [];
       if (field === "code" || field === "stock" || incoming === undefined || !selected.has(field) || !existing) return [];
       const before = String(existing[field] ?? "");
-      return before === incoming ? [] : [{ field, label, before, after: incoming }];
+      // 0.6 y 0.60 son el mismo precio: no se reenvía como cambio en cada importación diaria.
+      const same = before === incoming || ((field === "price" || field === "min_stock") && before !== "" && incoming !== "" && Number(before) === Number(incoming));
+      return same ? [] : [{ field, label, before, after: incoming }];
     });
     const stockValid = values.stock !== undefined && /^\d{1,9}$/.test(values.stock);
     const stockChange = existing && stockValid && String(existing.stock) !== values.stock ? { before: existing.stock, after: Number(values.stock) } : null;
@@ -125,6 +131,16 @@ export function reviewInventory(rows: string[][], mapping: Mapping, selected: Se
     // En la importación diaria, la existencia del archivo se aplica aunque el resto del producto no cambie.
     const stock = syncStock && existing && stockValid && !repeated ? { code: existing.code, stock: values.stock! } : null;
     return { index: i + 2, name: values.name ?? existing?.name ?? "", code: values.code ?? "", status, changes, heldStock, stockChange: syncStock ? stockChange : null, stock,
-      problems, data: checked.success ? checked.data : null, expected: existing?.updated_at ?? null };
+      droppedBarcode, problems, data: checked.success ? checked.data : null, expected: existing?.updated_at ?? null };
   });
+}
+
+/**
+ * El listado del programa principal solo trae artículos con existencia. En la importación diaria,
+ * los productos del catálogo que tienen existencia y no aparecen en el archivo quedan en cero.
+ */
+export function absentStock(products: Product[], review: { code: string }[]) {
+  const listed = new Set(review.map((r) => r.code).filter(Boolean));
+  return products.filter((p) => p.stock > 0 && !listed.has(p.code.toUpperCase()))
+    .map((p) => ({ code: p.code, name: p.name, before: p.stock, stock: "0" }));
 }

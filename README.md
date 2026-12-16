@@ -33,7 +33,7 @@ Nada de esto se ha hecho todavía. Esta versión está en la rama `sucursal-la-g
 
 **Después del despliegue:** en Jauregui, entrar como `administrador`, registrar la tasa del día, importar el **Listado de artículos** en PDF del sistema principal y preparar cada caja con **Recordar este equipo**.
 
-Cada archivo SQL corre en una sola transacción: si algo falla, no deja cambios a medias. Falta el RIF de Jauregui (`src/lib/branches.ts`).
+Cada archivo SQL corre en una sola transacción: si algo falla, no deja cambios a medias.
 
 ## Funciones
 
@@ -91,7 +91,7 @@ FarmaWorld no se modifica ni se interrumpe: el script solo crea objetos nuevos e
 8. Ingresa como administrador de Jauregui y revisa **Configuración**: nombre, dirección, teléfono, porcentaje de ganancia y tasas. Luego registra la tasa del día e importa el **Listado de artículos** del sistema principal (ver [Importación de inventario](#importación-de-inventario)). No uses el inventario de FarmaWorld. Jauregui trabaja con control de existencias.
 9. Cada cajera elige **Farmacia Jauregui** en el acceso, inicia su turno y prepara su dispositivo, igual que en FarmaWorld.
 
-El logo (`public/jauregui-logo.jpeg`, 1280 × 539) es la versión horizontal del manual de marca, redibujada en vector con la tipografía libre Outfit en lugar de Sofia Pro. Si tienes el archivo original, reemplázalo con la misma proporción. Escribe el RIF en `src/lib/branches.ts`; mientras esté vacío, los comprobantes y PDF no lo muestran. El nombre «Farmacia La Grita» que la base trae por defecto se muestra como «Farmacia Jauregui»; en **Configuración** se puede escribir otro nombre.
+El logo (`public/jauregui-logo.jpeg`, 1280 × 539) es la versión horizontal del manual de marca, redibujada en vector con la tipografía libre Outfit en lugar de Sofia Pro. Si tienes el archivo original, reemplázalo con la misma proporción. El RIF (V-09128020-1) está en `src/lib/branches.ts`. El nombre «Farmacia La Grita» que la base trae por defecto se muestra como «Farmacia Jauregui»; en **Configuración** se puede escribir otro nombre.
 
 ### Migraciones nuevas
 
@@ -171,11 +171,12 @@ En **Historial de ventas → Anular factura**, la app verifica primero el estado
 Desde **Inventario → Importar archivo**, administración importa:
 
 - El **Listado de artículos en PDF** que genera el sistema principal de Jauregui (columnas C. Art, Descripción, PMVP, USD, COP, Exist., Cod. Barra y Clase). La app lee el texto del PDF, sin escanearlo; si un renglón no se puede leer, lo avisa y lo omite.
-- Archivos **Excel (XLS, XLSX) o CSV** con encabezados. Si la tabla empieza más abajo, se toma como encabezado la primera fila que tenga una columna de código.
+- El **Excel «LISTA_PRECIO_AAAAMMDD_HHMMSS.xlsx»** que exporta el mismo sistema (hoja «Listado de Precios», dos filas de título y columnas Cód. Int., Descripción, PMVP, USD, COP, Existencia, Cód. Barra y Clase). Es el formato recomendado: se lee completo en menos de un segundo (2.373 artículos en la prueba con el archivo del 13-12-2026).
+- Otros archivos **Excel (XLS, XLSX) o CSV** con encabezados. Si la tabla empieza más abajo, se toma como encabezado la primera fila que tenga una columna de código.
 
-Hasta 5.000 artículos por archivo. Las columnas se reconocen solas (C. Art → código interno, Descripción → nombre, USD → precio, Exist. → existencias, Cod. Barra → código de barras, Clase → categoría) y se pueden corregir. «PMVP» (bolívares) y «COP» no se importan: se calculan con la tasa del día. Se aceptan importes como `4.575,66`, `4,87` o `1,234.50`. El asistente identifica cada producto por su código interno, señala conflictos de código o de código de barras y muestra las diferencias antes de aplicar.
+Hasta 5.000 artículos por archivo. Las columnas se reconocen solas (C. Art o Cód. Int. → código interno, Descripción → nombre, USD → precio, Exist. → existencias, Cod. Barra → código de barras, Clase → categoría) y se pueden corregir. «PMVP» (bolívares) y «COP» no se importan: se calculan con la tasa del día. Se aceptan importes como `4.575,66`, `4,87` o `1,234.50`. Se quitan los espacios sobrantes de nombres y códigos de barra, y los precios se comparan como número (0,6 = 0,60). El asistente identifica cada producto por su código interno y solo lista las filas con cambios o avisos; lo que no cambió no se envía. Un código interno repetido se marca como posible duplicado y se omite. Un código de barras repetido en el archivo, o que ya tiene otro producto, no impide importar el artículo: entra sin ese código de barras y se avisa.
 
-**Importación diaria de existencias (Jauregui).** Con la casilla **Actualizar existencias con las del archivo**, cada producto del archivo queda con la existencia del listado y la diferencia se guarda como ajuste en **Historial**. Los productos que no están en el archivo no cambian. Rutina sugerida: cada mañana, al encender el sistema principal, exportar el listado y subirlo. Las ventas que se hagan aquí durante un apagón descuentan existencias en esta app; regístralas también en el sistema principal para que el listado del día siguiente las refleje. Si el listado no es del día, el asistente lo advierte. El envío se hace por lotes; si se corta la conexión, se puede volver a confirmar sin duplicar.
+**Importación diaria de existencias (Jauregui).** Con la casilla **Actualizar existencias con las del archivo**, cada producto del archivo queda con la existencia del listado y la diferencia se guarda como ajuste en **Historial**. El listado del sistema principal solo trae los artículos con existencia, así que la casilla **Poner en cero lo que no está en el archivo** (marcada por defecto) deja en 0 los productos del catálogo que no aparecen; la revisión los lista antes de aplicar. Desmárcala si subes un archivo parcial. Rutina sugerida: cada mañana, al encender el sistema principal, exportar el listado y subirlo. **La caja vende aunque no haya existencia registrada** (el producto muestra «Sin existencia registrada» y el carrito avisa), porque la importación del día siguiente pone la cifra correcta. Las ventas que se hagan aquí durante un apagón descuentan existencias en esta app (pueden quedar negativas hasta la importación); regístralas también en el sistema principal para que el listado del día siguiente las refleje. Si el listado no es del día, el asistente lo advierte. El envío se hace por lotes; si se corta la conexión, se puede volver a confirmar sin duplicar.
 
 En FarmaWorld, que trabaja sin existencias, las columnas de existencias se ignoran.
 

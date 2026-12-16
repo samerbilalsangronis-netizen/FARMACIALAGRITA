@@ -379,10 +379,8 @@ export function useOperation() {
       if (sale.payload.grant_id !== stored.grant.id) throw new Error("El catálogo se actualizó. Revisa los importes y vuelve a confirmar.");
       for (const item of sale.payload.items) {
         const product = stored.grant.catalog.products.find((p) => p.id === item.product_id && p.active && p.price !== null && p.price_id === item.price_id);
-        const reserved = stored.sales.filter(({ receipt }) => receipt.local).flatMap(({ payload }) => payload.items)
-          .filter((p) => p.product_id === item.product_id).reduce((sum, p) => sum + p.quantity, 0);
-        if (!product || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000 ||
-          (stored.grant.catalog.settings.stock_tracking !== false && product.stock - reserved < item.quantity)) {
+        // La existencia no limita la venta: el servidor la marca para conciliar y la importación diaria la corrige.
+        if (!product || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000) {
           throw new Error("El catálogo local cambió. Revisa los productos y cantidades.");
         }
       }

@@ -32,7 +32,7 @@ export const branches: Record<BranchId, Branch> = {
     localDatabase: "Sucursal-FarmaciaLaGrita",
     authStorageKey: "sb-lagrita-auth-token",
     themeColor: "#206733",
-    brand: { name: "Farmacia Jauregui", logo: "/jauregui-logo.jpeg", rif: "", location: "La Grita, Táchira" },
+    brand: { name: "Farmacia Jauregui", logo: "/jauregui-logo.jpeg", rif: "V-09128020-1", location: "La Grita, Táchira" },
   },
 };
 
