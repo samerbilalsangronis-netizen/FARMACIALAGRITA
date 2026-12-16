@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, CircleMinus, Pause, Play, Plus, ScanLine, Search, ShoppingCart, Trash2, UserPlus, UserRound } from "lucide-react";
+import { Check, Coins, Minus, Pause, Play, Plus, ScanLine, Search, ShoppingCart, Trash2, UserPlus, UserRound, X } from "lucide-react";
 import { amountInCurrency, currencies, currencyScale, decimal, displayDate, money, normalize, paymentValue, paymentsWithEstimatedChange, methodsForCurrency, type Currency, type Customer, type HeldSale, type Payment, type Product, type QueuedSale, type Receipt } from "@/lib/domain";
 import { expired } from "@/lib/vault";
 import { accessError, type Operation } from "@/lib/use-operation";
 import { Button } from "./ui/button";
-import { Empty, Field, Heading, Notice } from "./ui/shared";
+import { Empty, Field, Notice } from "./ui/shared";
 
 const bolivars = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const displayPayment = (amount: string, currency: Currency) =>
@@ -34,6 +34,13 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [customerError, setCustomerError] = useState("");
   const draft = useRef<QueuedSale | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  // F2 lleva al buscador desde cualquier parte de la caja (también tras cobrar).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "F2") { event.preventDefault(); searchInput.current?.focus(); searchInput.current?.select(); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const submitting = useRef(false);
   // Factura retomada: conserva su identificador y su hora de inicio si se vuelve a pausar.
   const resumed = useRef<{ id: string; created_at: string } | null>(null);
@@ -209,71 +216,85 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
     setCustomerQuery("");
   }
 
+  const equivalents = rate && total.gt(0) ? [["VES", amountInCurrency(total.toFixed(2), "VES", rate)], ["COP", amountInCurrency(total.toFixed(2), "COP", rate)]] as const : [];
+  const units = lines.reduce((sum, p) => sum + p.quantity, 0);
+
   return <>
-    <Heading label="OPERACIÓN" title="Punto de venta">Busca los medicamentos, registra el cobro y guarda el comprobante interno.</Heading>
+    <header className="pos-head">
+      <div><p className="eyebrow">OPERACIÓN</p><h1>Punto de venta</h1></div>
+      <div className="pos-meta">
+        {rate ? <span className={"pos-chip" + (stale ? " warning" : "")} title={"Tasa del " + displayDate(rate.created_at)}>
+          <Coins size={15} aria-hidden /> 1 USD = Bs. {bolivars.format(rate.ves)} · {money(String(rate.cop), "COP")}</span>
+          : <span className="pos-chip warning">Sin tasa registrada</span>}
+        {op.profile && <span className="pos-chip"><UserRound size={15} aria-hidden /> {op.profile.username}</span>}
+      </div>
+    </header>
     {needsShift && <Notice>Inicia tu turno antes de registrar ventas. <Button variant="outline" onClick={onOpenRegisters}>Ir a Cierres diarios</Button></Notice>}
     {localExpired && <Notice>La autorización de este dispositivo venció. Renueva el acceso con conexión.</Notice>}
     {error && <Notice>{error}</Notice>}
-    {op.held.length > 0 && <section className="card held-sales" aria-label="Facturas en espera">
-      <div className="section-title"><div><h2>Facturas en espera ({op.held.length})</h2>
-        <p>Retoma una factura para terminar de cobrarla. Si tienes una venta en curso, pasa a espera automáticamente.</p></div><Pause size={21} /></div>
+    {op.held.length > 0 && <section className="held-strip" aria-label="Facturas en espera">
+      <h2><Pause size={16} aria-hidden /> Facturas en espera ({op.held.length})</h2>
       <div className="held-list">
         {[...op.held].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((entry) => <article className="held-item" key={entry.id}>
-          <header><strong>{entry.customer?.name ?? "Cliente sin identificar"}</strong><span>{money(entry.total)}</span></header>
-          <small>{entry.lines} {entry.lines === 1 ? "producto" : "productos"} · en espera desde {displayDate(entry.paused_at)}</small>
-          <div className="held-actions">
-            <Button variant="outline" disabled={busy} onClick={() => void resume(entry)}><Play size={16} /> Retomar</Button>
-            <Button variant="ghost" disabled={busy} onClick={() => void discard(entry)}><Trash2 size={16} /> Descartar</Button>
-          </div>
+          <div className="held-info"><strong>{entry.customer?.name ?? "Cliente sin identificar"}</strong>
+            <small>{entry.lines} {entry.lines === 1 ? "producto" : "productos"} · {money(entry.total)} · desde {displayDate(entry.paused_at)}</small></div>
+          <Button variant="outline" disabled={busy} onClick={() => void resume(entry)}><Play size={15} /> Retomar</Button>
+          <Button variant="ghost" className="icon-button" aria-label="Descartar" title="Descartar factura en espera" disabled={busy} onClick={() => void discard(entry)}><Trash2 size={16} /></Button>
         </article>)}
       </div>
       {!local && <p className="muted">Prepara o desbloquea el dispositivo para conservar las facturas en espera si se cierra la app.</p>}
     </section>}
     <div className="checkout">
-      <section className="card product-browser">
-        <div className="section-title"><div><h2>Buscar medicamentos</h2><p>Nombre, código interno, principio activo o código de barras.</p></div><ScanLine size={22} /></div>
-        <form className="search" onSubmit={(event) => {
+      <section className="card product-browser" aria-label="Catálogo">
+        <form className="search pos-search" onSubmit={(event) => {
           event.preventDefault();
           const match = shown.find((p) => [p.code, p.barcode].some((code) => code && normalize(code) === search));
           if (match && !busy) { change(match, 1); setQuery(""); }
         }}>
-          <Search size={18} /><input aria-label="Buscar medicamentos" placeholder="Buscar o escanear código…" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(50); }} />
+          <Search size={20} aria-hidden /><input ref={searchInput} aria-label="Buscar medicamentos" placeholder="Buscar o escanear código…" autoComplete="off" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(50); }} />
+          {query ? <button type="button" className="search-clear" aria-label="Limpiar búsqueda" onClick={() => { setQuery(""); searchInput.current?.focus(); }}><X size={17} /></button>
+            : <span className="search-hint" aria-hidden><ScanLine size={16} /> F2</span>}
         </form>
+        <p className="list-caption">{shown.length.toLocaleString("es-VE")} {shown.length === 1 ? "producto" : "productos"}{search ? " encontrados" : ""} · Toca un producto para agregarlo. Con el lector, el código se agrega solo. Nombre, código, código de barras o principio activo.</p>
         {shown.length === 0 && <Empty>No se encontraron medicamentos.</Empty>}
         <div className="product-list">
-          {shown.slice(0, visibleCount).map((p) => <div className="product-row" key={p.id}>
-            <div><strong>{p.name}</strong><small>{[p.code, p.presentation, p.strength].filter(Boolean).join(" · ")}</small></div>
-            <div className="product-price"><strong>{p.price === null || p.price <= 0 || p.price_id === null ? <span className="pill warning">Pendiente de precio</span> : money(p.price)}</strong>{stockTracking && (p.stock > 0 ? <small>{p.stock} disponibles</small> : <small className="no-stock">Sin existencia registrada</small>)}</div>
-            <Button aria-label={"Añadir " + p.name} variant="outline" className="icon-button" disabled={busy || p.price === null || p.price <= 0 || p.price_id === null || (cart[p.id] ?? 0) >= 10000} onClick={() => change(p, 1)}><Plus size={18} /></Button>
-          </div>)}
+          {shown.slice(0, visibleCount).map((p) => {
+            const pending = p.price === null || p.price <= 0 || p.price_id === null;
+            return <button type="button" className={"product-row" + (stockTracking ? "" : " no-stock-column") + (cart[p.id] ? " in-cart" : "")} key={p.id} aria-label={"Añadir " + p.name}
+              disabled={busy || pending || (cart[p.id] ?? 0) >= 10000} onClick={() => change(p, 1)}>
+              <span className="product-name"><strong>{p.name}</strong><small>{[p.code, p.presentation, p.strength].filter(Boolean).join(" · ")}</small></span>
+              {stockTracking && (p.stock > 0 ? <small className="stock-badge">{p.stock} disponibles</small> : <small className="stock-badge no-stock">Sin existencia registrada</small>)}
+              <span className="product-price">{pending ? <span className="pill warning">Pendiente de precio</span> : <strong>{money(p.price!)}</strong>}</span>
+              <span className="add-mark" aria-hidden>{cart[p.id] ? <b>{cart[p.id]}</b> : <Plus size={18} />}</span>
+            </button>;
+          })}
         </div>
         {shown.length > visibleCount && <div className="stack"><p className="muted">Se muestran {visibleCount} de {shown.length} productos. Puedes buscar por nombre o mostrar más.</p><Button variant="outline" onClick={() => setVisibleCount((n) => n + 50)}>Mostrar más productos</Button></div>}
       </section>
-      <section className="card cart">
-        <div className="section-title"><div><h2>{resumed.current ? "Factura retomada" : "Venta actual"}</h2><p>{lines.length} productos distintos</p></div><ShoppingCart size={22} /></div>
-        {!lines.length && <Empty>Agrega un medicamento para empezar.</Empty>}
-        {lines.map((p) => <div className="cart-line" key={p.id}>
-          <div><strong>{p.name}</strong><small>{cartPrice(String(p.price))} por unidad</small>
+      <section className={"card cart ticket" + (lines.length ? " ticket-active" : "")} aria-label="Venta actual">
+        <div className="ticket-head">
+          <div><h2>{resumed.current ? "Factura retomada" : "Venta actual"}</h2><p>{lines.length ? units + (units === 1 ? " unidad" : " unidades") + " · " + lines.length + (lines.length === 1 ? " producto" : " productos distintos") : "Sin productos"}</p></div>
+          {!!Object.keys(cart).length && <div className="ticket-tools">
+            <Button variant="outline" disabled={busy} onClick={() => void pause()} title="Guarda esta factura sin cobrarla para atender a otro cliente"><Pause size={16} /> Pausar factura</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => { draft.current = null; setCart({}); }}>Vaciar carrito</Button>
+          </div>}
+        </div>
+        <div className="ticket-body">
+        {!lines.length && <div className="ticket-empty"><ShoppingCart size={26} aria-hidden /><p>Agrega un medicamento para empezar.</p><small>Busca o escanea en el catálogo.</small></div>}
+        {lines.length > 0 && <div className="cart-lines">{lines.map((p) => <div className="cart-line" key={p.id}>
+          <div><strong>{p.name}</strong><small>{cartPrice(String(p.price))} c/u</small>
             {stockTracking && p.stock < p.quantity && <small className="no-stock">Existencia registrada: {Math.max(0, p.stock)}. Se vende igual y se ajusta con la importación diaria.</small>}</div>
           <div className="quantity">
-            <Button aria-label={"Quitar una unidad de " + p.name} className="icon-button" variant="ghost" disabled={busy} onClick={() => change(p, -1)}><CircleMinus size={18} /></Button>
-            {p.quantity}
-            <Button aria-label={"Agregar una unidad de " + p.name} className="icon-button" variant="ghost" disabled={busy || p.quantity >= 10000} onClick={() => change(p, 1)}><Plus size={18} /></Button>
+            <button type="button" aria-label={"Quitar una unidad de " + p.name} disabled={busy} onClick={() => change(p, -1)}>{p.quantity === 1 ? <Trash2 size={15} /> : <Minus size={16} />}</button>
+            <span aria-label={"Cantidad de " + p.name}>{p.quantity}</span>
+            <button type="button" aria-label={"Agregar una unidad de " + p.name} disabled={busy || p.quantity >= 10000} onClick={() => change(p, 1)}><Plus size={16} /></button>
           </div>
-          <strong>{cartPrice(new decimal(p.price).times(p.quantity).toFixed(2))}</strong>
-        </div>)}
+          <strong className="line-total">{cartPrice(new decimal(p.price).times(p.quantity).toFixed(2))}</strong>
+        </div>)}</div>}
         {invalidCart && <Notice>El catálogo cambió. Revisa los productos y cantidades o vacía el carrito.</Notice>}
-        {!!Object.keys(cart).length && <div className="cart-actions">
-          <Button variant="outline" disabled={busy} onClick={() => void pause()} title="Guarda esta factura sin cobrarla para atender a otro cliente"><Pause size={16} /> Pausar factura</Button>
-          <Button variant="ghost" disabled={busy} onClick={() => { draft.current = null; setCart({}); }}>Vaciar carrito</Button>
-        </div>}
         {op.profile?.role === "admin" && lines.length > 0 && <Field label="Descuento autorizado en USD"><input value={discountInput} disabled={busy} inputMode="decimal" onChange={(e) => {
           draft.current = null; setDiscountInput(e.target.value.replace(",", "."));
         }} /></Field>}
-        <div className="total"><span>{convertedTotal === null || (displayCurrency === "USD" && foreign) ? "Total de referencia" : "Total a cobrar"}</span>
-          <strong>{convertedTotal === null ? money(total.toFixed(2)) : displayPayment(convertedTotal, displayCurrency)}</strong>
-        </div>
-        {displayCurrency !== "USD" && convertedTotal !== null && <p className="muted">Referencia {money(total.toFixed(2))}</p>}
         <section className="customer-box">
           <div className="section-title"><div className="customer-heading"><UserRound size={19} /><div>
             <h3>Cliente de la venta</h3>
@@ -319,7 +340,8 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
             </form>}
           </>}
         </section>
-        <div className="section-title payment-heading"><h3>Pagos</h3></div>
+        {lines.length > 0 && <>
+        <div className="payment-heading"><h3>Pagos</h3>{rate && <small>Tasa del {displayDate(rate.created_at)}</small>}</div>
         {payments.map((line, index) => {
           const remainder = balance.plus(paymentValues[index]);
           const exact = remainder.gt(0) ? amountInCurrency(remainder.toFixed(2), line.currency, rate) : null;
@@ -327,7 +349,7 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
           if (exact && !busy && !invalidDiscount && lines.length && methodsForCurrency(methods, line.currency).some((method) => method.code === line.method)) {
             try { canFill = remainder.eq(paymentValue({ ...line, amount: exact, change_amount: "0" }, rate).usd); } catch { /* The rounded value is not an exact payment. */ }
           }
-          return <div key={index}>
+          return <div key={index} className="payment-card">
             <div className="payment-row">
               <Field label="Moneda"><select aria-label="Moneda" value={line.currency} disabled={busy} onChange={(e) => { const currency = e.target.value as Currency; const allowed = methodsForCurrency(methods, currency); editPayment(index, { currency, method: allowed.some((m) => m.code === line.method) ? line.method : allowed[0]?.code ?? "", amount: "", change_amount: "0" }); }}>
                 {currencies.map((c) => <option key={c} value={c}>{c === "VES" ? "Bs. (VES)" : c}</option>)}
@@ -347,13 +369,20 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
           </div>;
         })}
         <Button variant="outline" disabled={busy || payments.length >= 20} onClick={() => { draft.current = null; setPayments([...payments, payment()]); }}><Plus size={16} /> Añadir pago</Button>
-        <p className="muted">El cambio se calcula en la moneda del pago y se descuenta del cobro neto del turno. Entrégalo al cliente antes de finalizar.</p>
-        {rate && <p className="muted">1 USD = {rate.ves} VES · {rate.cop} COP. Tasa del {displayDate(rate.created_at)}.</p>}
+        <p className="muted fine-print">El cambio se calcula en la moneda del pago y se descuenta del cobro neto del turno. Entrégalo al cliente antes de finalizar.</p>
+        </>}
         {foreign && stale && <Notice>{local?.grant.stale_policy === "block" ? "La tasa venció y bloquea cobros en otras monedas." :
           <label className="checkline"><input type="checkbox" checked={staleConfirmed} onChange={(event) => { draft.current = null; setStaleConfirmed(event.target.checked); }} /> Confirmo el uso de la tasa guardada.</label>}</Notice>}
-        <div className="total small-total"><span>{balance.lt(0) ? "Cobro por ajustar" : "Pendiente por cobrar"}</span>
-          <strong>{convertedBalance === null ? money(balance.abs().toFixed(2)) : displayPayment(convertedBalance, displayCurrency)}</strong>
         </div>
+        <div className="ticket-foot">
+          <div className="total"><span>{convertedTotal === null || (displayCurrency === "USD" && foreign) ? "Total de referencia" : "Total a cobrar"}</span>
+            <strong>{convertedTotal === null ? money(total.toFixed(2)) : displayPayment(convertedTotal, displayCurrency)}</strong>
+          </div>
+          {(displayCurrency !== "USD" && convertedTotal !== null) ? <p className="equivalents">Referencia {money(total.toFixed(2))}</p>
+            : equivalents.length > 0 && <p className="equivalents">{equivalents.map(([c, v]) => v === null ? null : <span key={c}>{displayPayment(v, c)}</span>)}</p>}
+          <div className={"balance" + (balance.isZero() && lines.length ? " settled" : balance.lt(0) ? " over" : "")}><span>{balance.lt(0) ? "Cobro por ajustar" : "Pendiente por cobrar"}</span>
+            <strong>{convertedBalance === null ? money(balance.abs().toFixed(2)) : displayPayment(convertedBalance, displayCurrency)}</strong>
+          </div>
         {local && localExpired && <><Notice>Renueva la autorización con internet. No necesitas volver a introducir la clave local.</Notice><Button variant="outline" onClick={onPrepareDevice}>Actualizar autorización</Button></>}
         {!local && <>
           <Notice>{op.prepared ? "Desbloquea este dispositivo para confirmar la venta." : "Prepara este dispositivo con internet para confirmar la venta."}</Notice>
@@ -361,9 +390,10 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
             {op.prepared ? "Desbloquear este dispositivo" : "Preparar este dispositivo"}
           </Button>
         </>}
-        <Button className="full" disabled={needsShift || busy || savingCustomer || !local || localExpired || invalidCart || invalidDiscount || invalidPayments || !balance.isZero() || !lines.length} onClick={() => void confirm()}>
+        <Button className="full confirm-sale" disabled={needsShift || busy || savingCustomer || !local || localExpired || invalidCart || invalidDiscount || invalidPayments || !balance.isZero() || !lines.length} onClick={() => void confirm()}>
           <Check size={18} /> {busy ? "Guardando…" : "Confirmar venta"}
         </Button>
+        </div>
       </section>
     </div>
   </>;
