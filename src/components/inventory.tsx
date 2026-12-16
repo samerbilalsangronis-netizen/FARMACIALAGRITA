@@ -263,7 +263,14 @@ function ImportWizard({ products, stockTracking, onDone }: { products: Product[]
       setResult(outcome);
       setStep(4);
       await onDone();
-    } catch (error) { setError(accessError(error)); } finally { setBusy(false); }
+    } catch (error) {
+      const message = accessError(error);
+      if (!/cambió después de la revisión/.test(message)) { setError(message); return; }
+      // Otro equipo o una importación anterior cambió el inventario: nunca se duplica, se recarga y se repite.
+      await onDone().catch(() => undefined);
+      setSource(null); setStep(0);
+      setError("El inventario cambió mientras revisabas el archivo (otra importación o una edición). Ya lo recargué: vuelve a seleccionar el Excel. No se duplicó nada.");
+    } finally { setBusy(false); }
   }
 
   return <section className="card stack">

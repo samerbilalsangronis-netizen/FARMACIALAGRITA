@@ -62,6 +62,22 @@ test("La Grita y FarmaWorld comparten Supabase con datos, usuarios y permisos se
   assert.equal(await rpc("(select stock from lagrita.products where code = '105234')"), 5);
   assert.equal(await rpc("(select count(*)::int from lagrita.inventory_movements where kind = 'adjustment' and delta = 3)"), 1);
   await assert.rejects(rpc("lagrita.sync_stock($1,$2,$3)", [crypto.randomUUID(), "x", [{ code: "105234", stock: "-1" }]]), /Existencia inválida/);
+  // Subir el Excel otra vez actualiza lo que hay, nunca duplica.
+  const count = () => rpc("(select count(*)::int from lagrita.products where code = '105234')");
+  const movements = () => rpc("(select count(*)::int from lagrita.inventory_movements)");
+  const movementsBefore = await movements();
+  const again = await rpc("lagrita.sync_stock($1,$2,$3)", [crypto.randomUUID(), "LISTA_PRECIO_2.xlsx", [{ code: "105234", stock: "5" }]]);
+  assert.equal(again.stock_updated, 0, "misma existencia: no se toca"); assert.equal(await movements(), movementsBefore, "sin movimientos repetidos");
+  // Aunque el equipo tuviera el catálogo viejo y mandara el artículo como nuevo, la base lo rechaza en vez de duplicarlo.
+  await assert.rejects(rpc("lagrita.import_products($1,$2,$3)", [crypto.randomUUID(), "LISTA_PRECIO_2.xlsx", listing]), /cambió después de la revisión/);
+  assert.equal(await count(), 1);
+  // Al día siguiente: cambia el precio y la existencia del mismo artículo; se actualiza el mismo producto.
+  const stamp = await rpc("(select updated_at from lagrita.products where code = '105234')");
+  assert.deepEqual(await rpc("lagrita.import_products($1,$2,$3)", [crypto.randomUUID(), "LISTA_PRECIO_3.xlsx",
+    [{ data: { code: "105234", name: "HONG-SAN CREMA VAG X 30 G", price: "5.10" }, expected: stamp }]]), { created: 0, updated: 1 });
+  await rpc("lagrita.sync_stock($1,$2,$3)", [crypto.randomUUID(), "LISTA_PRECIO_3.xlsx", [{ code: "105234", stock: "9" }]]);
+  assert.equal(await count(), 1);
+  assert.deepEqual(await rpc("(select jsonb_build_object('price', price::text, 'stock', stock) from lagrita.products where code = '105234')"), { price: "5.10", stock: 9 });
   // Una cuenta de una farmacia no tiene perfil ni permisos en la otra.
   await assert.rejects(rpc("public.catalog()"));
   const visible = await db.query("select count(*)::int n from public.products").then((r) => r.rows[0].n, () => 0);
