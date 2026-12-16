@@ -17,7 +17,7 @@ Cada farmacia se muestra con su logo y su paleta en toda la app (acceso, menú, 
 
 Nada de esto se ha hecho todavía. Esta versión está en la rama `sucursal-la-grita-facturas-en-espera` y se publica **una sola vez** al final, para gastar un solo despliegue en Netlify.
 
-**Supabase, en SQL Editor y en este orden:**
+**Supabase, en SQL Editor y en este orden.** Los pasos 2 a 7 se pueden hacer antes del despliegue: no afectan a la versión publicada. El paso 1 (migración 015) se ejecuta **el día del despliegue, justo después de publicar**: la versión publicada hoy espera los importes en los cierres de las cajeras y su pantalla de Cierres fallaría sin ellos.
 
 | Paso | Archivo o acción | Farmacia | Qué hace |
 | --- | --- | --- | --- |
