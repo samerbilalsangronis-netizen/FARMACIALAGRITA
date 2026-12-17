@@ -15,7 +15,7 @@ Cada farmacia se muestra con su logo y su paleta en toda la app (acceso, menú, 
 
 ## Pendiente antes de desplegar (lista única)
 
-Nada de esto se ha hecho todavía. Esta versión está en la rama `sucursal-la-grita-facturas-en-espera` y se publica **una sola vez** al final, para gastar un solo despliegue en Netlify.
+Estado al 17-12-2026: los pasos 2 a 6 ya se hicieron en Supabase; falta el paso 1 (día del despliegue) y confirmar el 7. Esta versión está en la rama `sucursal-la-grita-facturas-en-espera` y se publica **una sola vez** al final, para gastar un solo despliegue en Netlify.
 
 **Supabase, en SQL Editor y en este orden.** Los pasos 2 a 7 se pueden hacer antes del despliegue: no afectan a la versión publicada. El paso 1 (migración 015) se ejecuta **el día del despliegue, justo después de publicar**: la versión publicada hoy espera los importes en los cierres de las cajeras y su pantalla de Cierres fallaría sin ellos.
 
@@ -31,7 +31,7 @@ Nada de esto se ha hecho todavía. Esta versión está en la rama `sucursal-la-g
 
 **Netlify:** fusionar la rama en `main` (un solo despliegue). Después, si se quiere, cambiar el nombre del enlace (ver [Cambiar el enlace](#cambiar-el-enlace-a-farmacia-la-grita)).
 
-**Después del despliegue:** en Jauregui, entrar como `administrador`, registrar la tasa del día, importar el **Listado de artículos** en PDF del sistema principal y preparar cada caja con **Recordar este equipo**.
+**Después del despliegue:** en Jauregui, entrar como `administrador`, registrar la tasa del día, importar el Excel **LISTA_PRECIO_…xlsx** del sistema principal (o el Listado de artículos en PDF) y preparar cada caja con **Recordar este equipo**. En FarmaWorld no hay que importar nada: su catálogo y sus ventas siguen igual; cada caja vuelve a preparar su dispositivo.
 
 Cada archivo SQL corre en una sola transacción: si algo falla, no deja cambios a medias.
 
