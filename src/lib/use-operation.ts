@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { heldSalesLimit, type Catalog, type Customer, type Grant, type HeldSale, type Profile, type QueuedSale, type Receipt } from "./domain";
 import { adjustedNow, enroll, expired, forget, hasVault, isRemembered, persist, remember, unlock, unlockRemembered, type Vault, type VaultSession } from "./vault";
-import { administratorRpc, clearSession, keepSession, rpc, signIn, storedSessionUser, supabase } from "./supabase";
+import { administratorRpc, clearSession, forgetStoredSession, keepSession, restoreStoredSession, rpc, setActiveSessionUser, signIn, supabase } from "./supabase";
 
 import { applyPendingResolution, pendingEntries, type PendingResolution } from "./pending-sales";
 
@@ -283,8 +283,10 @@ export function useOperation() {
 
   // Abre la bóveda ya descifrada. Si este equipo guarda la sesión del mismo usuario, sincroniza sin pedir la contraseña.
   async function openVault(stored: VaultSession, rememberedHere: boolean) {
-    const linked = rememberedHere && storedSessionUser() === stored.vault.profile.id;
+    // Cada usuario recordado usa su propia sesión guardada, aunque otro haya entrado después en este equipo.
+    const linked = rememberedHere && restoreStoredSession(stored.vault.profile.id);
     if (expired(stored.vault) && !(linked && navigator.onLine)) throw new Error("El acceso sin conexión venció. Conéctate e inicia sesión con tu contraseña para renovarlo.");
+    setActiveSessionUser(stored.vault.profile.id);
     if (rememberedHere) keepSession(true);
     session.current = stored;
     active.current = stored.vault.profile;
@@ -315,6 +317,7 @@ export function useOperation() {
     await signIn(username, password);
     const p = await obtainProfile();
     if (session.current && session.current.vault.profile.id !== p.id) throw new Error("Esta sesión pertenece a otra cuenta.");
+    setActiveSessionUser(p.id);
     const snapshot = await rpc<Catalog>("catalog");
     const ready = await hasVault(p.username);
     const rememberedHere = ready && await isRemembered(p.username);
@@ -361,7 +364,7 @@ export function useOperation() {
       }
       heldMemory.current = session.current.vault.held ?? [];
       setHeld(heldMemory.current);
-      if (rememberHere) await remember(session.current); else await forget(p.username);
+      if (rememberHere) await remember(session.current); else { await forget(p.username); forgetStoredSession(p.id); }
       keepSession(rememberHere);
       setRemembered(rememberHere);
       setPrepared(true);
@@ -464,7 +467,7 @@ export function useOperation() {
     await serialize(async () => {
       const current = session.current;
       if (!current) throw new Error("Desbloquea el dispositivo para cambiar esta opción.");
-      if (on) await remember(current); else await forget(current.row.id);
+      if (on) await remember(current); else { await forget(current.row.id); forgetStoredSession(current.vault.profile.id); }
       keepSession(on);
       setRemembered(on);
     });
@@ -475,6 +478,9 @@ export function useOperation() {
   const lock = useCallback(async () => {
     await serialize(async () => {
       const keep = remembered;
+      // Solo se cierra la sesión del servidor si es la de este usuario: un usuario abierto sin conexión
+      // no debe cerrar la sesión guardada de otro usuario recordado en el equipo.
+      const ownSession = authenticated.current;
       setRemembered(false);
       session.current = null;
       active.current = null;
@@ -482,7 +488,8 @@ export function useOperation() {
       heldMemory.current = []; setHeld([]);
       setProfile(null); setLocal(null); setCatalog(null); setRemoteCustomers([]); setReceipts([]); setRemotePending([]); setSyncProblem("");
       historyLimit.current = 500; setHistoryTruncated(false); setPrepared(false); setConnection("offline");
-      if (keep) return;
+      setActiveSessionUser(null);
+      if (keep || !ownSession) return;
       try { await supabase().auth.signOut({ scope: "local" }); } catch { /* La sesión guardada se borra abajo. */ }
       clearSession();
     });

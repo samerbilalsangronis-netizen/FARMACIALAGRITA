@@ -77,3 +77,70 @@ test("equipo recordado: entra sin claves, cambia de usuario, se olvida; la cajer
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("-auth-token")))).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("dos usuarios recordados en el mismo equipo entran y sincronizan sin pedir contraseña", async ({ context, page }) => {
+  const errors: string[] = [];
+  const logins: string[] = [];
+  const seen: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const people = {
+    cajera1: { id: userId, username: "cajera1", role: "cashier" },
+    retenciones: { id: "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c", username: "retenciones", role: "admin" },
+  } as const;
+  const tokenFor = (id: string) => [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
+    Buffer.from(JSON.stringify({ sub: id, exp: Math.floor(Date.now() / 1000) + 7200 })).toString("base64url"), "fixture"].join(".");
+  const owner = (authorization?: string) => {
+    const sub = authorization ? JSON.parse(Buffer.from(authorization.split(".")[1], "base64url").toString()).sub : null;
+    return Object.values(people).find((p) => p.id === sub);
+  };
+  await context.route("**/api/login", async (route) => {
+    const { username } = route.request().postDataJSON() as { username: keyof typeof people };
+    logins.push(username);
+    await route.fulfill({ json: { access_token: tokenFor(people[username].id), refresh_token: "refresh-" + username } });
+  });
+  await context.route("https://supabase-fixture.example.com/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const who = owner(request.headers()["authorization"]);
+    let result: unknown = [];
+    if (path.startsWith("/rest/") && who) seen.push(who.username + " " + path);
+    if (path === "/auth/v1/user" && who) result = { user: { ...user, id: who.id, email: who.username + "@accounts.example.com" } };
+    if (path === "/rest/v1/profiles" && who) result = { ...who, active: true };
+    if (path.endsWith("/rpc/catalog")) result = catalog;
+    if (path.endsWith("/rpc/authorize_device") && who) result = { id: crypto.randomUUID(), shift_required: false, shift_id: null, cashier_id: who.id,
+      issued_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString(), rate_hours: 24, stale_policy: "confirm", catalog };
+    await route.fulfill({ json: result });
+  });
+
+  const prepare = async (username: string, admin: boolean) => {
+    await page.getByLabel("Nombre de usuario").fill(username);
+    await page.getByLabel("Contraseña").fill("prueba-ficticia");
+    await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+    await page.getByRole("button", { name: "Preparar dispositivo", exact: true }).click();
+    if (admin) await page.getByLabel(/Recordar este equipo/).check();
+    await page.getByLabel("Clave del dispositivo", { exact: true }).fill("000000000000");
+    await page.getByLabel("Confirmar clave").fill("000000000000");
+    await page.getByRole("button", { name: "Autorizar dispositivo" }).click();
+    await expect(page.getByText("Sí, sin claves")).toBeVisible();
+    await page.getByRole("button", { name: "Cambiar de usuario" }).click();
+  };
+  await page.goto("/");
+  await prepare("cajera1", false);
+  await prepare("retenciones", true);
+  expect(logins).toEqual(["cajera1", "retenciones"]);
+
+  // La cajera entró antes que la administradora: igual conserva su propia sesión.
+  for (const [name, again] of [["cajera1", false], ["retenciones", false], ["cajera1", true]] as const) {
+    seen.length = 0;
+    if (again) await page.reload();
+    await page.getByRole("button", { name: new RegExp("Entrar como " + name) }).click();
+    await expect(page.getByRole("heading", { name: "Resumen de la farmacia" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reconectar" })).toHaveCount(0);
+    await expect(page.getByText("En línea", { exact: true })).toBeVisible();
+    await expect.poll(() => seen.length).toBeGreaterThan(0);
+    expect(seen.every((line) => line.startsWith(name + " ")), seen.join(", ")).toBe(true);
+    await page.getByRole("button", { name: "Cambiar de usuario" }).click();
+  }
+  expect(logins).toEqual(["cajera1", "retenciones"]);
+  expect(errors).toEqual([]);
+});
