@@ -6,11 +6,15 @@
 /* Farmacia Jauregui: verde #206733 y naranja #f15722 de su manual de marca. */
 :root[data-branch="lagrita"]{--brand:#206733;--brand-deep:#174d26;--brand-ink:#0f2a17;--accent:#f15722;--accent-text:#b63f14;--brand-glow:#2f8a49;
   --ink:#16291c;--muted:#4c5f51}
+/* Mezclas de color ya calculadas para cada farmacia: navegadores sin color-mix()
+   (Chrome 109 en Windows 7) muestran los mismos colores. Si cambian --brand/--accent, recalcularlas. */
+:root{--mx-1:#f3f4f9;--mx-2:#e7eaf3;--mx-3:#d3d9ea;--mx-4:#e0f5fa;--mx-5:#eceef3;--mx-6:#c8cede;--mx-7:#a7b2ca;--mx-8:#0388c4;--mx-9:#0b2a8a38;--mx-10:#73cfea;--mx-11:#8cd8ed;--mx-12:#0c1a3dad;--mx-13:#0c1a3d75;--mx-14:#00a8d873;--mx-15:#90c4dc;--mx-16:#f2fbfd;--mx-17:#0388c459;--mx-18:#f0f2f8;--mx-19:#f8f9fb}
+:root[data-branch="lagrita"]{--mx-1:#f4f7f5;--mx-2:#e9f0eb;--mx-3:#d7e4da;--mx-4:#fdebe4;--mx-5:#ecf0ef;--mx-6:#cbd6d2;--mx-7:#acbfb7;--mx-8:#bd5b26;--mx-9:#20673338;--mx-10:#f7a385;--mx-11:#f9b39c;--mx-12:#0f2a17ad;--mx-13:#0f2a1775;--mx-14:#f1572273;--mx-15:#d5b3a1;--mx-16:#fef7f4;--mx-17:#bd5b2659;--mx-18:#f2f6f3;--mx-19:#f8faf9}
 /* Tokens derivados: se recalculan con la farmacia activa. */
-:root{--success-bg:#e7f6ec;--success-line:#b9dec7;--success-text:#14563a;--brand-50:color-mix(in srgb,var(--brand) 5%,#fff);--brand-100:color-mix(in srgb,var(--brand) 10%,#fff);--brand-200:color-mix(in srgb,var(--brand) 18%,#fff);
-  --accent-100:color-mix(in srgb,var(--accent) 12%,#fff);
-  --surface:color-mix(in srgb,var(--brand) 4%,#f5f6f7);--line:color-mix(in srgb,var(--brand) 13%,#e4e7ea);--line-strong:color-mix(in srgb,var(--brand) 22%,#d3d8dc);
-  --ring:color-mix(in srgb,var(--accent) 75%,var(--brand));
+:root{--success-bg:#e7f6ec;--success-line:#b9dec7;--success-text:#14563a;--brand-50:var(--mx-1);--brand-100:var(--mx-2);--brand-200:var(--mx-3);
+  --accent-100:var(--mx-4);
+  --surface:var(--mx-5);--line:var(--mx-6);--line-strong:var(--mx-7);
+  --ring:var(--mx-8);
   --green:var(--brand);--green-deep:var(--brand-deep);--mint:var(--brand-100)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--surface);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px}
@@ -50,7 +54,7 @@ button{font:inherit}
 .login-card input{min-height:48px}
 .branch-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .branch-switch button{min-height:44px;transition:background .16s ease,color .16s ease;border-radius:9px;font-weight:680;color:var(--muted);padding:6px 10px}
-.branch-switch button.branch-active{background:var(--white);color:var(--green-deep);box-shadow:0 1px 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+.branch-switch button.branch-active{background:var(--white);color:var(--green-deep);box-shadow:0 1px 3px var(--mx-9)}
 .branch-switch button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 .access-toggle{justify-self:start;display:flex;align-items:center;gap:8px;color:var(--green-deep);padding:8px 0;font-weight:670}
 .login-foot{font-size:12px;color:var(--muted)}
@@ -59,7 +63,7 @@ button{font:inherit}
 .grid-overlay{position:absolute;inset:0;z-index:-1;background-image:linear-gradient(#ffffff12 1px,transparent 1px),linear-gradient(90deg,#ffffff12 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(145deg,transparent 5%,#000 75%);pointer-events:none}
 .login-aside-inner{max-width:620px;padding:clamp(30px,7vw,96px)}
 .login-emblem{width:76px;height:76px;display:grid;place-items:center;color:#fff;background:#ffffff17;border:1px solid #ffffff40;border-radius:22px;margin-bottom:34px}
-.login-aside-inner .eyebrow{color:color-mix(in srgb,var(--accent) 55%,#fff);margin-bottom:14px}
+.login-aside-inner .eyebrow{color:var(--mx-10);margin-bottom:14px}
 .login-aside-inner h2{font-size:clamp(42px,5.3vw,76px);letter-spacing:-.055em;line-height:1.03;max-width:9ch}
 .login-aside-inner>p:not(.eyebrow){color:#ffffffd9;font-size:16px;line-height:1.6;margin-top:21px;max-width:34ch}
 .login-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:25px}
@@ -97,7 +101,7 @@ button{font:inherit}
 .heading>p:not(.eyebrow),.muted,.section-title p{color:var(--muted);line-height:1.45}
 .welcome{position:relative;isolation:isolate;display:flex;justify-content:space-between;align-items:center;gap:15px;background:linear-gradient(105deg,var(--brand-deep),var(--brand));color:#fff;padding:clamp(18px,3vw,30px);border-radius:16px;overflow:hidden}
 .welcome::after{content:"";position:absolute;inset:0 0 0 58%;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 18px,#ffffff10 19px 20px);mask-image:linear-gradient(90deg,transparent,#000);pointer-events:none}
-.welcome .eyebrow{color:color-mix(in srgb,var(--accent) 45%,#fff)}
+.welcome .eyebrow{color:var(--mx-11)}
 .welcome h2{font-size:29px;margin:7px 0}
 .welcome p:last-child{color:#ffffffe0}
 .welcome .button{background:#fff;color:var(--brand-deep)}
@@ -170,7 +174,7 @@ td .pill{white-space:nowrap}
 .chart-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px}
 .chart-track{height:8px;border-radius:999px;background:var(--brand-100)}
 .chart-track>span{display:block;border-radius:999px;background:var(--brand);height:100%}
-.receipt-overlay{position:fixed;inset:0;background:color-mix(in srgb,var(--brand-ink) 68%,transparent);z-index:10;display:grid;align-items:center;justify-items:center;padding:15px}
+.receipt-overlay{position:fixed;inset:0;background:var(--mx-12);z-index:10;display:grid;align-items:center;justify-items:center;padding:15px}
 .receipt-dialog{max-height:94dvh;overflow:hidden;background:white;border-radius:14px;width:min(100%,550px);padding:17px;display:flex;flex-direction:column;gap:12px}
 .receipt-tools{display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
 .receipt-paper{border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:11px;padding:19px;display:grid;gap:12px;overflow:auto;min-height:0;overflow-wrap:anywhere;color:var(--ink)}
@@ -196,7 +200,7 @@ td .pill{white-space:nowrap}
 @media(max-width:780px){
   .app-shell{grid-template-columns:minmax(0,1fr)}
   .sidebar{display:none;position:fixed;width:min(285px,88vw);left:0;top:0}
-  .sidebar-open{display:flex}.sidebar-backdrop{display:block;position:fixed;inset:0;background:color-mix(in srgb,var(--brand-ink) 46%,transparent);z-index:4}
+  .sidebar-open{display:flex}.sidebar-backdrop{display:block;position:fixed;inset:0;background:var(--mx-13);z-index:4}
   .mobile-only{display:inline-flex}.breadcrumb span{display:none}.breadcrumb b::before{content:none}
   .login-shell{grid-template-columns:minmax(0,1fr)}.login-side{display:none}
 }
@@ -250,7 +254,7 @@ td .pill{white-space:nowrap}
 .nav-links button.nav-active{box-shadow:inset 3px 0 0 var(--accent)}
 .nav-links button.nav-active svg{color:var(--accent-text)}
 .welcome{box-shadow:inset 6px 0 0 var(--accent)}
-.login-emblem{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.login-emblem{color:var(--accent);border-color:var(--mx-14)}
 .login-card h1{color:var(--brand-ink)}
 .branch-switch button.branch-active{color:var(--brand);box-shadow:0 0 0 1px var(--line-strong),inset 0 -3px 0 var(--accent)}
 .stat-icon:not(.amber):not(.blue){background:var(--brand-100);color:var(--brand)}
@@ -274,7 +278,7 @@ td .pill{white-space:nowrap}
 .pos-meta{display:flex;gap:8px;flex-wrap:wrap}
 .pos-chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:13px;font-weight:650;color:var(--brand-deep);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pos-chip svg{color:var(--accent-text)}
-.held-strip{display:grid;gap:8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--accent) 5%,#fff)}
+.held-strip{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--mx-15);border-radius:12px;background:var(--mx-16)}
 .held-strip h2{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--accent-text);letter-spacing:0}
 .held-list{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scroll-snap-type:x proximity}
 .held-item{flex:0 0 auto;display:flex;align-items:center;gap:8px;max-width:min(100%,540px);padding:6px 6px 6px 12px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;scroll-snap-align:start}
@@ -286,7 +290,7 @@ td .pill{white-space:nowrap}
 .checkout{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,460px);gap:14px;align-items:start}
 .product-browser{display:grid;gap:10px;padding:14px}
 .pos-search{min-height:54px;padding:0 8px 0 14px;border-width:2px;border-color:var(--line-strong);border-radius:12px}
-.pos-search:focus-within{border-color:var(--brand);outline:3px solid color-mix(in srgb,var(--ring) 35%,transparent)}
+.pos-search:focus-within{border-color:var(--brand);outline:3px solid var(--mx-17)}
 .pos-search input{font-size:16px;min-height:50px}
 .search-hint{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;color:var(--muted);font-size:12px;font-weight:700;white-space:nowrap}
 .search-clear{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:9px;background:transparent;color:var(--muted)}
@@ -301,7 +305,7 @@ td .pill{white-space:nowrap}
 .product-row:disabled{opacity:1;cursor:not-allowed}
 .product-row:disabled .product-name{opacity:.6}
 .product-row:focus-visible{outline-offset:-3px}
-.product-row.in-cart{background:color-mix(in srgb,var(--brand) 6%,#fff);box-shadow:inset 3px 0 0 var(--brand)}
+.product-row.in-cart{background:var(--mx-18);box-shadow:inset 3px 0 0 var(--brand)}
 .product-name{display:grid;gap:2px;min-width:0}
 .product-name strong{font-size:14px;font-weight:650;overflow-wrap:anywhere}
 .product-name small{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
@@ -411,7 +415,7 @@ td .pill{white-space:nowrap}
 .shift-day>header span{color:var(--muted);font-size:12.5px;font-weight:650}
 .shift-row{display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
 .shift-row:last-child{border-bottom:0}
-.shift-row-open{background:color-mix(in srgb,var(--brand) 3%,#fff)}
+.shift-row-open{background:var(--mx-19)}
 .shift-row-main{display:grid;grid-template-columns:auto minmax(150px,1.3fr) minmax(90px,.6fr) minmax(120px,.9fr) auto auto;align-items:center;gap:12px}
 .shift-who{min-width:0}
 .shift-who h3{font-size:14.5px}
