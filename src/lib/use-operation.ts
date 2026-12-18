@@ -1,8 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { heldSalesLimit, type Catalog, type Customer, type Grant, type HeldSale, type Profile, type QueuedSale, type Receipt } from "./domain";
-import { adjustedNow, enroll, expired, forget, hasVault, isRemembered, persist, remember, unlock, unlockRemembered, type Vault, type VaultSession } from "./vault";
-import { administratorRpc, clearSession, forgetStoredSession, keepSession, restoreStoredSession, rpc, setActiveSessionUser, signIn, supabase } from "./supabase";
+import { adjustedNow, enroll, expired, forget, forgetAdministrators, hasVault, isRemembered, persist, remember, unlock, unlockRemembered, type Vault, type VaultSession } from "./vault";
+import { administratorRpc, clearSession, forgetStoredSession, forgetStoredSessionsOf, keepSession, restoreStoredSession, rpc, setActiveSessionUser, signIn, supabase } from "./supabase";
 
 import { applyPendingResolution, pendingEntries, type PendingResolution } from "./pending-sales";
 
@@ -304,8 +304,18 @@ export function useOperation() {
 
   /** Entra con un usuario recordado en este equipo, sin contraseña ni clave local. */
   async function openRemembered(username: string) {
-    await openVault(await unlockRemembered(username), true);
+    const stored = await unlockRemembered(username);
+    if (stored.vault.profile.role === "admin") {
+      await forget(username); forgetStoredSession(stored.vault.profile.id);
+      throw new Error("Por seguridad, la administración ya no se recuerda en este equipo. Entra con tu contraseña.");
+    }
+    await openVault(stored, true);
   }
+
+  /** Limpia en este equipo los accesos de administración recordados por versiones anteriores. */
+  const dropRememberedAdministrators = useCallback(async () => {
+    forgetStoredSessionsOf(await forgetAdministrators());
+  }, []);
 
   async function login(username: string, password: string, offlineMode: boolean) {
     if (offlineMode) {
@@ -320,7 +330,8 @@ export function useOperation() {
     setActiveSessionUser(p.id);
     const snapshot = await rpc<Catalog>("catalog");
     const ready = await hasVault(p.username);
-    const rememberedHere = ready && await isRemembered(p.username);
+    const rememberedHere = ready && p.role !== "admin" && await isRemembered(p.username);
+    if (p.role === "admin") { await forget(p.username); forgetStoredSession(p.id); }
     keepSession(rememberedHere);
     if (rememberedHere && !session.current) {
       try {
@@ -347,9 +358,10 @@ export function useOperation() {
       .catch((error) => setSyncProblem(accessError(error)));
   }
 
-  async function prepare(passphrase: string, rememberHere = false) {
+  async function prepare(passphrase: string, remember_ = false) {
     await serialize(async () => {
       const p = active.current;
+      const rememberHere = remember_ && p?.role !== "admin";
       if (!p || !authenticated.current) throw new Error("Inicia sesión con internet para preparar este dispositivo.");
       const grant = await rpc<Grant>("authorize_device");
       if (await hasVault(p.username)) {
@@ -467,6 +479,7 @@ export function useOperation() {
     await serialize(async () => {
       const current = session.current;
       if (!current) throw new Error("Desbloquea el dispositivo para cambiar esta opción.");
+      if (on && current.vault.profile.role === "admin") throw new Error("La administración no se recuerda en los equipos: entra siempre con tu contraseña.");
       if (on) await remember(current); else { await forget(current.row.id); forgetStoredSession(current.vault.profile.id); }
       keepSession(on);
       setRemembered(on);
@@ -550,7 +563,7 @@ export function useOperation() {
     profile, catalog, local, connection, prepared, workerReady, syncProblem, historyTruncated, needsReconnect: Boolean(profile && !authenticated.current),
     receipts: [...merged.values()].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)),
     customers,
-    held, swapHeld, remembered, rememberDevice, openRemembered,
+    held, swapHeld, remembered, rememberDevice, openRemembered, dropRememberedAdministrators,
     registerCustomer, login, prepare, queue, lock, sync, wallClock, loadMoreHistory, invalidateShift, renewDevice, cancelSale,
   };
 }

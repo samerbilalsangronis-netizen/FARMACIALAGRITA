@@ -83,13 +83,26 @@ export function expired(vault: Vault) {
   return Date.now() < vault.lastActivity - 60_000 || adjustedNow(vault) >= Date.parse(vault.grant.expires_at);
 }
 
+// Por seguridad, la administración nunca queda recordada: los equipos de caja los usan también las cajeras.
 export async function remember(session: VaultSession) {
+  if (session.vault.profile.role === "admin") throw new Error("La administración no se recuerda en los equipos: entra siempre con tu contraseña.");
   await local().remembered.put({ id: session.row.id, key: session.key, role: session.vault.profile.role, saved_at: new Date().toISOString() });
 }
 export async function forget(username: string) { await local().remembered.delete(username); }
-export async function isRemembered(username: string) { return Boolean(await local().remembered.get(username)); }
+export async function isRemembered(username: string) {
+  const row = await local().remembered.get(username);
+  return Boolean(row && row.role !== "admin");
+}
+/** Quita los usuarios de administración que quedaron recordados con versiones anteriores. Devuelve sus nombres. */
+export async function forgetAdministrators() {
+  const db = local();
+  const admins = (await db.remembered.toArray()).filter((row) => row.role === "admin").map((row) => row.id);
+  if (admins.length) await db.remembered.bulkDelete(admins);
+  return admins;
+}
 export async function rememberedUsers(): Promise<RememberedUser[]> {
   const db = local();
+  await forgetAdministrators();
   const rows = await db.remembered.toArray();
   const ready = await Promise.all(rows.map(async (row) => (await db.envelopes.get(row.id)) ? row : null));
   return ready.filter((row): row is Remembered => row !== null)
@@ -100,7 +113,7 @@ export async function rememberedUsers(): Promise<RememberedUser[]> {
 export async function unlockRemembered(id: string): Promise<VaultSession> {
   const db = local();
   const [row, saved] = await Promise.all([db.envelopes.get(id), db.remembered.get(id)]);
-  if (!row || !saved) throw new Error("Este equipo ya no recuerda a " + id + ". Entra con tu contraseña y la clave del dispositivo.");
+  if (!row || !saved || saved.role === "admin") throw new Error("Este equipo ya no recuerda a " + id + ". Entra con tu contraseña y la clave del dispositivo.");
   try {
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: row.iv, additionalData: encode.encode(id) }, saved.key, row.cipher);
     return { key: saved.key, row, vault: JSON.parse(decode.decode(plain)) };

@@ -86,6 +86,18 @@ export function restoreStoredSession(user: string): boolean {
   return true;
 }
 
+/** Borra las sesiones guardadas (copias y la actual persistente) de estos nombres de usuario. */
+export function forgetStoredSessionsOf(usernames: string[]) {
+  if (!usernames.length) return;
+  const named = (value: string | null) => {
+    try { const email = JSON.parse(value ?? "null")?.user?.email; return typeof email === "string" && usernames.includes(email.split("@")[0]); } catch { return false; }
+  };
+  const prefix = "farmacia-sesion:" + currentBranch().id + ":";
+  for (const key of Object.keys(window.localStorage)) {
+    if ((key.startsWith(prefix) || mainSessionKey(key)) && named(window.localStorage.getItem(key))) window.localStorage.removeItem(key);
+  }
+}
+
 /** Borra la copia de sesión de un usuario que este equipo deja de recordar. */
 export function forgetStoredSession(user: string) { window.localStorage.removeItem(slotKey(user)); }
 

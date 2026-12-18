@@ -78,13 +78,14 @@ test("equipo recordado: entra sin claves, cambia de usuario, se olvida; la cajer
   expect(errors).toEqual([]);
 });
 
-test("dos usuarios recordados en el mismo equipo entran y sincronizan sin pedir contraseña", async ({ context, page }) => {
+test("varias cajeras recordadas conservan su sesión; la administración nunca se recuerda y se cierra sola", async ({ context, page }) => {
   const errors: string[] = [];
   const logins: string[] = [];
   const seen: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const people = {
     cajera1: { id: userId, username: "cajera1", role: "cashier" },
+    cajera2: { id: "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d", username: "cajera2", role: "cashier" },
     retenciones: { id: "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c", username: "retenciones", role: "admin" },
   } as const;
   const tokenFor = (id: string) => [Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
@@ -112,25 +113,27 @@ test("dos usuarios recordados en el mismo equipo entran y sincronizan sin pedir 
     await route.fulfill({ json: result });
   });
 
-  const prepare = async (username: string, admin: boolean) => {
+  const signIn = async (username: string) => {
     await page.getByLabel("Nombre de usuario").fill(username);
     await page.getByLabel("Contraseña").fill("prueba-ficticia");
     await page.getByRole("button", { name: "Ingresar", exact: true }).click();
     await page.getByRole("button", { name: "Preparar dispositivo", exact: true }).click();
-    if (admin) await page.getByLabel(/Recordar este equipo/).check();
     await page.getByLabel("Clave del dispositivo", { exact: true }).fill("000000000000");
     await page.getByLabel("Confirmar clave").fill("000000000000");
+  };
+  await page.clock.install();
+  await page.goto("/");
+  for (const name of ["cajera1", "cajera2"]) {
+    await signIn(name);
+    await expect(page.getByLabel(/Recordar este equipo/)).toBeChecked();
     await page.getByRole("button", { name: "Autorizar dispositivo" }).click();
     await expect(page.getByText("Sí, sin claves")).toBeVisible();
     await page.getByRole("button", { name: "Cambiar de usuario" }).click();
-  };
-  await page.goto("/");
-  await prepare("cajera1", false);
-  await prepare("retenciones", true);
-  expect(logins).toEqual(["cajera1", "retenciones"]);
+  }
+  expect(logins).toEqual(["cajera1", "cajera2"]);
 
-  // La cajera entró antes que la administradora: igual conserva su propia sesión.
-  for (const [name, again] of [["cajera1", false], ["retenciones", false], ["cajera1", true]] as const) {
+  // cajera1 entró antes que cajera2: igual conserva su propia sesión y sincroniza con su cuenta.
+  for (const [name, again] of [["cajera1", false], ["cajera2", false], ["cajera1", true]] as const) {
     seen.length = 0;
     if (again) await page.reload();
     await page.getByRole("button", { name: new RegExp("Entrar como " + name) }).click();
@@ -141,6 +144,41 @@ test("dos usuarios recordados en el mismo equipo entran y sincronizan sin pedir 
     expect(seen.every((line) => line.startsWith(name + " ")), seen.join(", ")).toBe(true);
     await page.getByRole("button", { name: "Cambiar de usuario" }).click();
   }
-  expect(logins).toEqual(["cajera1", "retenciones"]);
+  expect(logins).toEqual(["cajera1", "cajera2"]);
+
+  // La administración no ofrece «Recordar este equipo» y no queda en la lista de acceso rápido.
+  await signIn("retenciones");
+  await expect(page.getByLabel(/Recordar este equipo/)).toHaveCount(0);
+  await expect(page.getByText(/la administración no se recuerda en el equipo/)).toBeVisible();
+  await page.getByRole("button", { name: "Autorizar dispositivo" }).click();
+  await expect(page.getByText("No (administración)")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Recordar este equipo" })).toHaveCount(0);
+
+  // Si la deja abierta, a los 10 minutos sin uso se cierra y vuelve a pedir la contraseña.
+  await page.clock.fastForward("09:00");
+  await expect(page.getByRole("heading", { name: "Resumen de la farmacia" })).toBeVisible();
+  await page.clock.fastForward("01:30");
+  await expect(page.getByText(/La sesión de administración se cerró tras 10 minutos sin uso/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Entrar como retenciones/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Entrar como cajera1/ })).toBeVisible();
+  const saved = await page.evaluate(() => Object.keys(localStorage).map((key) => localStorage.getItem(key) ?? ""));
+  expect(saved.some((value) => value.includes("retenciones@"))).toBe(false);
+
+  // Equipos donde la versión anterior dejó recordada a la administración: al abrir la app se limpia.
+  await page.evaluate(async (adminId) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open("FarmaciaLaGrita"); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    const copy = (store: string, patch: Record<string, unknown>) => new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(store, "readwrite"); const os = tx.objectStore(store);
+      const get = os.get("cajera1"); get.onsuccess = () => { os.put({ ...get.result, ...patch, id: "retenciones" }); };
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
+    });
+    await copy("envelopes", {}); await copy("remembered", { role: "admin" });
+    db.close();
+    localStorage.setItem("farmacia-sesion:farmaworld:" + adminId, JSON.stringify({ access_token: "x", refresh_token: "y", user: { id: adminId, email: "retenciones@accounts.example.com" } }));
+  }, people.retenciones.id);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Entrar como cajera1/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Entrar como retenciones/ })).toHaveCount(0);
+  await expect.poll(() => page.evaluate((id) => localStorage.getItem("farmacia-sesion:farmaworld:" + id), people.retenciones.id)).toBeNull();
   expect(errors).toEqual([]);
 });
