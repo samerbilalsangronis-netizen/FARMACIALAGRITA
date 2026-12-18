@@ -146,6 +146,8 @@ No cambies `SUPABASE_LOGIN_DOMAIN`: es el dominio de los usuarios de Supabase, n
 
 ## Turnos y cierres diarios
 
+**Pantalla de Cierres.** Se filtra por periodo (**Hoy**, **Ayer**, **Últimos 7 días** u **Otra fecha**) y, en administración, por caja. Administración abre en los últimos 7 días, así que un turno de ayer sigue a la vista aunque hoy se abra otro en la misma caja. Arriba se ven los cobros reales del periodo por moneda, las ventas y los turnos abiertos y cerrados; debajo, los turnos abiertos y el historial agrupado por día, con horario, duración, ventas, cobros, PDF del turno y detalle de productos. El PDF consolidado incluye los turnos cerrados del periodo y la caja elegidos.
+
 - Las cuentas `cajera1`, `cajera2` y `cajera3` están vinculadas a las cajas 1, 2 y 3. La caja lógica 4 es **Administración**.
 - En **Cierres diarios**, cada usuario pulsa **Iniciar turno** con conexión y prepara o actualiza su dispositivo. Al terminar, sincroniza las ventas y pulsa **Cerrar turno**. Se pueden abrir varios turnos al día. Un turno nocturno continúa hasta cerrarlo y su fecha de reporte es la de apertura (hora de Venezuela).
 - Solo administración ve importes y descarga PDF: el de cada turno y el consolidado de los turnos cerrados de las tres cajas y de Administración, sin repetir ventas. Cada cajera ve solo sus turnos, con la cantidad de ventas, las unidades y los productos vendidos, sin montos. Desde la migración 015 el servidor ya no le envía importes.

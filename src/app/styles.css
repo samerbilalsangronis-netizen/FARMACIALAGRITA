@@ -379,3 +379,62 @@ td .pill{white-space:nowrap}
   .held-info{flex:1 1 100%}
   .ticket-head,.ticket-body,.ticket-foot{padding-inline:12px}
 }
+
+/* ── Cierres por turno ──────────────────────────────────────────
+   Filtros por periodo y caja, resumen de cobros, turnos abiertos y
+   un historial agrupado por día con filas compactas. */
+.shift-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;padding:12px 14px}
+.shift-filters .field{min-width:170px}
+.shift-filter-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.segmented{display:inline-flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.segmented button{min-height:40px;padding:6px 13px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-weight:650;white-space:nowrap;transition:background .15s ease,color .15s ease}
+.segmented button:hover{color:var(--brand-deep)}
+.segmented button[aria-pressed="true"]{background:#fff;color:var(--brand);box-shadow:0 0 0 1px var(--line-strong),inset 0 -2px 0 var(--accent)}
+.shift-overview .currency-total{background:#fff}
+.shift-figures{display:flex;flex-wrap:wrap;gap:8px}
+.shift-figures>div{flex:1 1 110px;display:grid;gap:3px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--brand-50)}
+.shift-figures span{font-size:12px;color:var(--muted);font-weight:600}
+.shift-figures strong{font-size:18px;color:var(--brand-deep);font-variant-numeric:tabular-nums}
+.shift-section{display:flex;align-items:center;gap:9px;font-size:17px;margin-top:4px}
+.live-dot{width:10px;height:10px;border-radius:50%;background:#1f9d55;box-shadow:0 0 0 4px #1f9d5526;animation:live 1.8s ease-in-out infinite}
+@keyframes live{50%{box-shadow:0 0 0 7px #1f9d5510}}
+.pill.live{background:#e3f6ea;color:#11643a}
+.pill.live::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.shift-card{border-top:3px solid #1f9d55}
+.shift-card-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:11px;align-items:center}
+.shift-card-head p{color:var(--muted);font-size:13px;margin-top:3px}
+.register-badge{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--brand);color:#fff;font-weight:800;font-size:16px;flex:none}
+.shift-day{display:grid;gap:0;padding:0;overflow:hidden}
+.shift-day>header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 16px;background:var(--brand-50);border-bottom:1px solid var(--line)}
+.shift-day>header h3{font-size:15px}
+@media(min-width:900px){.register-grid .shift-card .currency-totals{grid-template-columns:repeat(3,minmax(0,1fr))}.register-grid .shift-card .currency-total{display:grid}}
+.shift-day>header span{color:var(--muted);font-size:12.5px;font-weight:650}
+.shift-row{display:grid;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.shift-row:last-child{border-bottom:0}
+.shift-row-open{background:color-mix(in srgb,var(--brand) 3%,#fff)}
+.shift-row-main{display:grid;grid-template-columns:auto minmax(150px,1.3fr) minmax(90px,.6fr) minmax(120px,.9fr) auto auto;align-items:center;gap:12px}
+.shift-who{min-width:0}
+.shift-who h3{font-size:14.5px}
+.shift-who p{color:var(--muted);font-size:12.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+.shift-metric,.shift-money{display:grid;gap:2px;font-variant-numeric:tabular-nums}
+.shift-metric span{font-size:11.5px;color:var(--muted);font-weight:600}
+.shift-money strong{color:var(--brand-deep);font-size:15px}
+.shift-money small{white-space:nowrap}
+.shift-row-actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.shift-row-actions .button{min-height:40px}
+.shift-detail{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.shift-detail details summary{cursor:pointer;font-weight:650;color:var(--brand-deep);padding:4px 0}
+.shift-confirm{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--brand-50)}
+@media(max-width:1100px){
+  .shift-row-main{grid-template-columns:auto minmax(0,1fr) auto}
+  .shift-row-main .shift-metric{grid-column:2}
+  .shift-row-main .shift-money{grid-column:2}
+  .shift-row-main .pill{grid-column:3;grid-row:1}
+  .shift-row-actions{grid-column:1/-1;justify-content:flex-start}
+}
+@media(max-width:570px){
+  .shift-filter-actions{margin-left:0}
+  .segmented{width:100%}
+  .segmented button{flex:1 1 auto;padding-inline:8px}
+  .shift-row,.shift-day>header{padding-inline:12px}
+}
