@@ -145,6 +145,12 @@ export function Records({ op, fiscal = false, onReceipt }: { op: Operation; fisc
       (!sync || (sync === "synced" ? !r.local : sync === r.local)) &&
       normalize([r.id, r.cashier_name, r.customer_name, ...r.sale_items.map((p) => p.name)].join(" ")).includes(normalize(query.trim()));
   });
+  const search = normalize(query.trim());
+  // Al buscar un producto: cuántas facturas vigentes lo llevan y cuántas unidades salieron.
+  const productMatches = search.length >= 3 ? rows.filter((r) => r.fiscal_status !== "void")
+    .flatMap((r) => r.sale_items.filter((i) => normalize(i.name).includes(search))) : [];
+  const matchedUnits = productMatches.reduce((n, i) => n + Number(i.quantity), 0);
+  const matchedInvoices = search.length >= 3 ? rows.filter((r) => r.fiscal_status !== "void" && r.sale_items.some((i) => normalize(i.name).includes(search))).length : 0;
   async function exportSales(format: "csv" | "xlsx" | "pdf") {
     try {
       if (!admin) await exportTable("productos-vendidos",
@@ -203,10 +209,11 @@ export function Records({ op, fiscal = false, onReceipt }: { op: Operation; fisc
         <Field label="Estado fiscal"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todos</option><option value="open">Pendientes y en revisión</option>
           {Object.entries(fiscalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
       </div>
+      {productMatches.length > 0 && <p className="list-caption" role="status"><strong>{matchedUnits.toLocaleString("es-VE")} {matchedUnits === 1 ? "unidad vendida" : "unidades vendidas"}</strong> de productos que coinciden con “{query.trim()}” en {matchedInvoices.toLocaleString("es-VE")} {matchedInvoices === 1 ? "factura vigente" : "facturas vigentes"}{from || to ? " del período elegido" : ""}.</p>}
       {rows.length ? <div className="table-scroll"><table>
         <thead><tr><th>Operación</th><th>Cajero</th><th>{admin ? "Total" : "Productos"}</th><th>Sincronización</th><th>Fiscal</th><th>Acciones</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id}>
-          <td><strong>{r.id.slice(0, 8)}</strong><small>{displayDate(r.occurred_at)}</small></td><td>{r.cashier_name}<small>{r.customer_name}</small></td><td>{admin ? money(r.total) : <span className="sold-items">{items(r)}</span>}</td>
+          <td><strong>{r.id.slice(0, 8)}</strong><small>{displayDate(r.occurred_at)}</small></td><td>{r.cashier_name}<small>{r.customer_name}</small></td><td>{admin ? <>{money(r.total)}{search && <small className="sold-items">{items(r)}</small>}</> : <span className="sold-items">{items(r)}</span>}</td>
           <td><span className={r.local ? "pill warning" : "pill green"}>{syncLabel(r)}</span>{r.reconciliation && <small>Requiere conciliar inventario</small>}{r.error && <small>{r.error}</small>}{r.device_label && <small>{r.device_label}</small>}{r.cancellation_reason && <small>Motivo: {r.cancellation_reason}</small>}</td>
           <td>{fiscalLabels[r.fiscal_status]}<small>{r.fiscal_transfers?.invoice}</small></td>
           <td><div className="actions"><Button variant="ghost" onClick={() => onReceipt(r)}><FileText size={16} /> Ver</Button>
