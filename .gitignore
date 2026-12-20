@@ -11,3 +11,6 @@ test-results/
 playwright-report/
 
 .netlify/
+
+# Datos de inventario de cada farmacia (precios): no se publican en el repositorio público
+supabase/datos/
