@@ -7,7 +7,15 @@ import { administratorRpc, clearSession, forgetStoredSession, forgetStoredSessio
 import { applyPendingResolution, pendingEntries, type PendingResolution } from "./pending-sales";
 
 export type Connection = "online" | "offline" | "syncing" | "error";
-const accessError = (error: unknown) => error instanceof Error ? error.message : "No se pudo completar la operación.";
+// Sin sesión válida, el servidor atiende como visitante y responde "permission denied for function ...".
+const sessionLost = (message: string) => /JWT.*expired|invalid.*JWT|refresh token.*invalid|refresh token.*expired|permission denied for function/i.test(message);
+const accessError = (error: unknown) => {
+  const message = error instanceof Error ? error.message : "";
+  if (!message) return "No se pudo completar la operación.";
+  return /permission denied for function/i.test(message)
+    ? "La sesión con el servidor se cerró en este equipo. Pulsa Reconectar (o Cambiar de usuario) e ingresa tu contraseña."
+    : message;
+};
 export { accessError };
 
 export function useOperation() {
@@ -173,7 +181,7 @@ export function useOperation() {
         if (!sameSession()) return;
         const message = accessError(error);
         const network = /fetch|network|offline|timeout|abort|timed out|conexión|load failed/i.test(message) || !navigator.onLine;
-        if (/JWT.*expired|invalid.*JWT|refresh token.*invalid|refresh token.*expired/i.test(message)) {
+        if (sessionLost(error instanceof Error ? error.message : "")) {
           authenticated.current = false;
           setConnection("offline"); setSyncProblem("Reconecta tu usuario para sincronizar. El dispositivo sigue desbloqueado."); return;
         }
