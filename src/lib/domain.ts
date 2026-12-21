@@ -145,6 +145,7 @@ export function paymentsWithEstimatedChange(payments: Payment[], totalUsd: strin
 export type CollectionSummary = { payments: { currency: Currency; net: number | string }[] };
 export function collectionTotals(summaries: CollectionSummary[]): Record<Currency, string> {
   const totals = { USD: new decimal(0), VES: new decimal(0), COP: new decimal(0) };
-  for (const summary of summaries) for (const payment of summary.payments) totals[payment.currency] = totals[payment.currency].plus(payment.net);
+  // Las cajeras reciben resúmenes sin cobros: no hay nada que sumar.
+  for (const summary of summaries) for (const payment of summary?.payments ?? []) totals[payment.currency] = totals[payment.currency].plus(payment.net);
   return { USD: totals.USD.toFixed(2), VES: totals.VES.toFixed(2), COP: totals.COP.toFixed(0) };
 }

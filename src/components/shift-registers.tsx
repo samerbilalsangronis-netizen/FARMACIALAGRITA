@@ -178,7 +178,7 @@ function ShiftRegisters({ op }: { op: Operation }) {
 
   function historyRow(s: Shift) {
     const summary = s.closure?.summary ?? s.summary;
-    const net = collectionTotals([summary]);
+    const net = admin ? collectionTotals([summary]) : null;
     const open = expanded === s.id;
     return <article className={"shift-row" + (open ? " shift-row-open" : "")} key={s.id}>
       <div className="shift-row-main">
@@ -186,7 +186,7 @@ function ShiftRegisters({ op }: { op: Operation }) {
         <div className="shift-who"><h3>{registerLabel(s.register_no)} · {s.cashier_name}</h3>
           <p>{hour(s.started_at)} – {hour(s.ended_at!)}{localDay(s.ended_at!) !== s.business_day ? " (día siguiente)" : ""} · {duration(s.started_at, s.ended_at, now)}</p></div>
         <div className="shift-metric"><span>Ventas / unid.</span><strong>{count.format(summary.sales)} / {count.format(summary.units)}</strong></div>
-        {admin && <div className="shift-money"><strong>{money(net.USD, "USD")}</strong><small>{money(net.VES, "VES")} · {money(net.COP, "COP")}</small></div>}
+        {net && <div className="shift-money"><strong>{money(net.USD, "USD")}</strong><small>{money(net.VES, "VES")} · {money(net.COP, "COP")}</small></div>}
         {status(s)}
         <div className="shift-row-actions">{actions(s)}
           <Button variant="ghost" aria-expanded={open} onClick={() => setExpanded(open ? null : s.id)}>{open ? "Ocultar" : "Ver detalle"}</Button></div>

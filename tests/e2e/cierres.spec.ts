@@ -78,3 +78,36 @@ test("administración ve el turno de ayer de la caja 1 aunque hoy se abrió otro
   await page.screenshot({ path: testInfo.outputPath("cierres-telefono.png"), fullPage: true });
   expect(errors).toEqual([]);
 });
+
+test("la cajera abre Cierres con turnos cerrados sin recibir montos y la pantalla no se cae", async ({ context, page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  // Igual que private.cashier_summary: solo ventas, unidades y productos sin subtotal.
+  const cashierSummary = (s: ReturnType<typeof summary>) => ({ sales: s.sales, units: s.units, products: s.products.map(({ subtotal: _, ...p }) => p) });
+  const cashierShifts = shifts.map((s) => ({ ...s, cashier_id: undefined, summary: cashierSummary(s.summary),
+    closure: s.closure && { ...s.closure, summary: cashierSummary(s.closure.summary) }, changed: s.id === "ayer-caja1" }));
+  await context.route("**/api/login", (route) => route.fulfill({ json: { access_token: jwt, refresh_token: "refresh-fixture" } }));
+  await context.route("https://supabase-fixture.example.com/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    let result: unknown = [];
+    if (path === "/auth/v1/user") result = { user };
+    if (path === "/rest/v1/profiles") result = { id: userId, username: "caja1", role: "cashier", active: true, register_no: 1 };
+    if (path.endsWith("/rpc/catalog")) result = catalog;
+    if (path.endsWith("/rpc/register_shift_day")) {
+      const { report_day } = request.postDataJSON();
+      result = cashierShifts.filter((s) => s.business_day === report_day || !s.ended_at);
+    }
+    await route.fulfill({ json: result });
+  });
+  await page.goto("/");
+  await page.getByLabel("Nombre de usuario").fill("caja1");
+  await page.getByLabel("Contraseña").fill("prueba-ficticia");
+  await page.getByRole("button", { name: "Ingresar", exact: true }).click();
+  await page.getByRole("button", { name: "Cierres diarios", exact: true }).click();
+  await page.getByRole("button", { name: "Últimos 7 días" }).click();
+  await expect(page.getByRole("heading", { name: "Caja 1 · caja1" }).first()).toBeVisible();
+  await expect(page.getByText("Acetaminofén 500 mg").first()).toBeVisible();
+  await expect(page.getByText(/USD|VES|COP/)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
