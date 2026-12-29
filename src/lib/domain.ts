@@ -14,7 +14,7 @@ export type Settings = {
   pharmacy_name: string; address: string; phone: string; offline_hours: number;
   rate_hours: number; stale_policy: "confirm" | "block";
 };
-export type Rate = { id: string; ves: number; cop: number; created_at: string };
+export type Rate = { id: string; ves: number; cop: number; created_at: string; note?: string };
 export type Method = { code: string; label: string; currencies?: Currency[] };
 export const registerLabel = (register: number) => register === 4 ? "Administración" : "Caja " + register;
 export type Catalog = { sync_controls_enabled?: boolean; payment_rules_enabled?: boolean; admin_shifts_enabled?: boolean; simple_pricing_enabled?: boolean; pricing_enabled?: boolean; products: Product[]; settings: Settings; rate: Rate | null; methods: Method[] };

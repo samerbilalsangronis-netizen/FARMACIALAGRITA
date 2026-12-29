@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Coins, Minus, Pause, Play, Plus, ScanLine, Search, ShoppingCart, Trash2, UserPlus, UserRound, X } from "lucide-react";
-import { amountInCurrency, currencies, currencyScale, decimal, displayDate, money, normalize, paymentValue, paymentsWithEstimatedChange, methodsForCurrency, type Currency, type Customer, type HeldSale, type Payment, type Product, type QueuedSale, type Receipt } from "@/lib/domain";
+import { amountInCurrency, currencies, currencyScale, decimal, displayDate, localDay, money, normalize, paymentValue, paymentsWithEstimatedChange, methodsForCurrency, type Currency, type Customer, type HeldSale, type Payment, type Product, type QueuedSale, type Receipt } from "@/lib/domain";
 import { expired } from "@/lib/vault";
 import { accessError, type Operation } from "@/lib/use-operation";
 import { Button } from "./ui/button";
 import { Empty, Field, Notice } from "./ui/shared";
+import { DailyRate } from "./daily-rate";
 
 const bolivars = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const displayPayment = (amount: string, currency: Currency) =>
@@ -229,6 +230,7 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
         {op.profile && <span className="pos-chip"><UserRound size={15} aria-hidden /> {op.profile.username}</span>}
       </div>
     </header>
+    {(!rate || localDay(rate.created_at) !== localDay()) && <DailyRate op={op} compact />}
     {needsShift && <Notice>Inicia tu turno antes de registrar ventas. <Button variant="outline" onClick={onOpenRegisters}>Ir a Cierres diarios</Button></Notice>}
     {localExpired && <Notice>La autorización de este dispositivo venció. Renueva el acceso con conexión.</Notice>}
     {error && <Notice>{error}</Notice>}

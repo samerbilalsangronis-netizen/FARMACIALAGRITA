@@ -13,6 +13,7 @@ import { Sales } from "./sales";
 import { ReceiptView, Records, Reports, summarize } from "./records";
 import { Customers, Settings } from "./admin";
 import { Registers } from "./shift-registers";
+import { DailyRate } from "./daily-rate";
 import { Button } from "./ui/button";
 import { Brand, Field, Heading, Notice } from "./ui/shared";
 
@@ -276,6 +277,7 @@ function Dashboard({ op, open }: { op: Operation; open: (page: View) => void }) 
       <div><p className="eyebrow">VENTAS E INVENTARIO</p><h2>Registra una venta</h2><p>Agrega medicamentos, registra el pago y emite un comprobante interno.</p></div>
       <Button onClick={() => open("sales")}><ShoppingCart size={19} /> Abrir punto de venta <ArrowRight size={17} /></Button>
     </section>
+    <DailyRate op={op} />
     <div className="stats-grid dashboard-stats">{tiles.map(({ name, value, detail, icon: Icon, tone }) =>
       <section className="card stat" key={name}><div className="stat-top"><span>{name}</span><div className={"stat-icon " + tone}><Icon size={19} /></div></div>
         <strong>{value}</strong><small>{detail}</small></section>)}</div>

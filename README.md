@@ -41,6 +41,7 @@ Cada archivo SQL corre en una sola transacción: si algo falla, no deja cambios 
 - **Facturas en espera**: permite pausar una factura sin cobrarla (por ejemplo, si el cliente quiere agregar algo o el punto de venta no responde), atender a otro cliente y retomarla después.
 - **Funcionamiento sin conexión**: la app se instala en el dispositivo. El catálogo, la tasa, las ventas pendientes y las facturas en espera quedan cifrados en el navegador y se sincronizan al volver la red.
 - **Catálogo**: en FarmaWorld el precio se calcula desde el costo y un porcentaje de ganancia general, sin existencias. En Jauregui el inventario completo (código interno, código de barras, clase, precio y existencias) se importa a diario desde el sistema principal.
+- **Tasa del día**: la registra la administración o cualquier cajera, desde **Resumen** o desde el aviso del **Punto de venta** cuando la tasa no es de hoy. Cada farmacia tiene la suya, queda firmada con el usuario que la registró y las demás cajas de esa farmacia la reciben al sincronizar (menos de un minuto con internet). Un cambio de más del 15 % pide confirmación. Requiere `supabase/aplicar/017_tasa_cajeras_ambas_farmacias.sql`.
 - **Lista de precios del día**: PDF o Excel con cada artículo en bolívares, dólares y pesos según la tasa registrada. Funciona también sin conexión.
 - **Turnos y cierres diarios** de las cajas 1, 2 y 3 y de Administración, con PDF por turno y consolidado.
 - **Historial de ventas** con anulaciones autorizadas por administración, **pendientes fiscales**, **reportes** y **clientes**.
