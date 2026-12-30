@@ -13,7 +13,7 @@ export const branches = { lagrita: "Farmacia Jauregui" };
 const branchSetup = {
   // Jauregui lleva el inventario completo con existencias, que se actualizan a diario
   // con el archivo de su sistema principal (función sync_stock).
-  lagrita: "update lagrita.settings set stock_tracking = true where id;",
+  lagrita: "update lagrita.settings set stock_tracking = true, cashier_products = false where id;",
 };
 // Nombres de las cuentas de caja de cada sucursal (usuario + número de caja).
 const cashierPrefix = { lagrita: "caja" };

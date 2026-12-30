@@ -9,6 +9,7 @@ import { absentStock, importRowsLimit, initialMapping, readInventory, reviewInve
 import { rpc, supabase } from "@/lib/supabase";
 import { accessError, type Operation } from "@/lib/use-operation";
 import { Button } from "./ui/button";
+import { QuickProduct, addedMessage, canAddProducts } from "./quick-product";
 import { Empty, Field, Heading, Notice } from "./ui/shared";
 
 const emptyProducts: Product[] = [];
@@ -28,6 +29,7 @@ export function Inventory({ op }: { op: Operation }) {
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
   const [mode, setMode] = useState<"list" | "import" | "history" | "prices">("list");
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [adjusting, setAdjusting] = useState<Product | null>(null);
   const [message, setMessage] = useState("");
@@ -71,7 +73,9 @@ export function Inventory({ op }: { op: Operation }) {
           <Button onClick={() => { setMode("list"); setEditing("new"); }}><Plus size={18} /> Nuevo producto</Button>
         </>}
       </div>}
+      {canAddProducts(op) && online && !adding && <div className="actions"><Button onClick={() => { setAdding(true); setMessage(""); }}><Plus size={18} /> Agregar producto</Button></div>}
     </div>
+    {adding && canAddProducts(op) && <QuickProduct op={op} onCancel={() => setAdding(false)} onDone={(p) => { setAdding(false); setMessage(addedMessage(p)); setQuery(p.name); setPage(0); }} />}
     {admin && stockTracking && <div className="stats-grid">
       <section className="card stack"><span>Unidades en existencia</span><strong className="inventory-total-value">{new Intl.NumberFormat("es-VE").format(totals.units)}</strong><small>Todos los productos con saldo positivo, incluidos los inactivos.</small></section>
       <section className="card stack"><span>Valor del inventario en USD</span><strong className="inventory-total-value">{money(totals.value.toFixed(2))}</strong><small>Existencias × precio de venta actual. Total general, independiente del filtro.</small>

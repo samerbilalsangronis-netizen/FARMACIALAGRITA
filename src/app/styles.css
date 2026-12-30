@@ -446,3 +446,5 @@ td .pill{white-space:nowrap}
 .daily-rate .section-title{align-items:flex-start}
 .daily-rate .pill{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .daily-rate-compact{border-left:4px solid var(--accent);margin-bottom:12px}
+/* Alta rápida de productos (cajeras) */
+.quick-product h2{display:flex;align-items:center;gap:8px}

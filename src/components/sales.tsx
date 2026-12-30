@@ -7,6 +7,7 @@ import { accessError, type Operation } from "@/lib/use-operation";
 import { Button } from "./ui/button";
 import { Empty, Field, Notice } from "./ui/shared";
 import { DailyRate } from "./daily-rate";
+import { QuickProduct, canAddProducts } from "./quick-product";
 
 const bolivars = new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const displayPayment = (amount: string, currency: Currency) =>
@@ -21,6 +22,7 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
   onOpenRegisters: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [addingName, setAddingName] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(50);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [discountInput, setDiscountInput] = useState("0");
@@ -259,6 +261,9 @@ export function Sales({ op, onReceipt, onPrepareDevice, onOpenRegisters }: {
         </form>
         <p className="list-caption">{shown.length.toLocaleString("es-VE")} {shown.length === 1 ? "producto" : "productos"}{search ? " encontrados" : ""} · Toca un producto para agregarlo. Con el lector, el código se agrega solo. Nombre, código, código de barras o principio activo.</p>
         {shown.length === 0 && <Empty>No se encontraron medicamentos.</Empty>}
+        {shown.length === 0 && search && canAddProducts(op) && (addingName === query.trim()
+          ? <QuickProduct op={op} initialName={query.trim()} onCancel={() => setAddingName(null)} onDone={(p) => { setAddingName(null); setQuery(p.name); }} />
+          : <div className="actions"><Button variant="outline" onClick={() => setAddingName(query.trim())}>Agregar «{query.trim()}» al inventario</Button></div>)}
         <div className="product-list">
           {shown.slice(0, visibleCount).map((p) => {
             const pending = p.price === null || p.price <= 0 || p.price_id === null;
